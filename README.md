@@ -175,6 +175,7 @@ practical_14_forensic_analysis/
 │   ├── sample_auth_logs.csv        # Synthetic sample CSV dataset (testing only)
 │   ├── sample_auth_logs.txt        # Synthetic sample syslog-style TXT file (testing only)
 │   └── OpenSSH_2k.log              # Genuine open-source LogPAI Loghub OpenSSH dataset (2,000 lines)
+├── screenshots/                    # Windows PowerShell and Kali Linux execution screenshots
 └── output/
     ├── .gitkeep                    # Keeps output/ directory tracked while ignoring local case folders
     └── <CaseName>_YYYYMMDD_HHMMSS/ # Created locally per analysis (ignored by Git)
@@ -440,17 +441,27 @@ The following metrics were directly observed in an actual generated report ([`ou
 
 ## 27. Screenshots
 
-No screenshots are committed yet. Before showcasing the repository, you can capture `.png` screenshots manually in a `documentation/screenshots/` directory for the following views (with API keys masked):
+### Windows 11 (PowerShell) — True-Color Emblem Banner & Saved Configuration
 
-- `01_banner_and_first_launch.png` — Application banner and first-launch setup
-- `02_case_configuration.png` — Case Configuration wizard step
-- `03_dataset_selection.png` — Dataset selection menu
-- `04_sha256_verification.png` — SHA-256 verification screen
-- `05_analysis_execution.png` — Case creation summary and progress bar
-- `06_isolation_forest_results.png` — Isolation Forest results and top anomalies
-- `07_gemini_ai_interpretation.png` — Gemini AI interpretation output
-- `08_case_folder_structure.png` — Generated case folder tree
-- `09_final_forensic_report.png` — Generated `forensic_report.txt` output
+![Windows PowerShell Banner and Step 1](screenshots/02_windows_powershell_banner.png)
+
+### Kali Linux — First Launch, ASCII Fallback Banner & Setup
+
+![Kali Linux First Launch and Banner](screenshots/01_kali_first_launch_banner.png)
+
+![Kali Linux API Key Setup and Dataset Selection](screenshots/03_api_key_setup_dataset_selection.png)
+
+### Evidence Integrity, Case Configuration & Execution
+
+![SHA-256 Integrity and Case Configuration](screenshots/04_sha256_integrity_case_config.jpg)
+
+![Automatic Case Creation, Execution Progress, and Gemini Failover](screenshots/05_case_execution_and_failover.jpg)
+
+### Forensic Results, Isolation Forest & Gemini AI Output
+
+![Results Summary and Isolation Forest Anomalies](screenshots/06_results_ml_anomaly_summary.jpg)
+
+![Gemini AI Interpretation and Case Artifact Paths](screenshots/07_gemini_ai_report_and_case_files.jpg)
 
 ---
 
