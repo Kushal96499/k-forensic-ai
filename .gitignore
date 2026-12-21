@@ -1,0 +1,40 @@
+# Secrets & local runtime configuration
+.env
+.env.*
+!.env.example
+config.json
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Generated forensic case outputs & stray logs (preserved locally, excluded from Git)
+output/*
+!output/.gitkeep
+*.log
+!dataset/OpenSSH_2k.log
+
+# Personal portrait & third-party institutional logo (avoid redistributing without permission)
+assets/*
+!assets/.gitkeep
+
+# Temporary & backup files
+*.tmp
+*.bak
+.env_tmp_*
+
+# IDE & OS metadata
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

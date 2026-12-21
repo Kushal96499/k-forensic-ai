@@ -1,0 +1,32 @@
+timestamp,username,ip_address,event_type,message
+2026-03-10 09:02:14,alice,192.168.1.10,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for alice from 192.168.1.10
+2026-03-10 09:05:41,bob,192.168.1.12,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for bob from 192.168.1.12
+2026-03-10 09:18:03,charlie,192.168.1.15,SUCCESSFUL_LOGIN,Sample test log: Workstation login accepted for charlie
+2026-03-10 09:30:22,alice,192.168.1.10,CONNECTION_CLOSED,Sample test log: Session closed for user alice
+2026-03-10 10:04:11,david,192.168.1.18,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for david from 192.168.1.18
+2026-03-10 10:15:49,eve,192.168.1.22,FAILED_LOGIN,Sample test log: Failed password for eve from 192.168.1.22
+2026-03-10 10:16:05,eve,192.168.1.22,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for eve from 192.168.1.22
+2026-03-10 11:02:33,bob,192.168.1.12,CONNECTION_CLOSED,Sample test log: Session closed for user bob
+2026-03-10 11:20:10,alice,192.168.1.10,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for alice from 192.168.1.10
+2026-03-10 11:45:00,charlie,192.168.1.15,CONNECTION_CLOSED,Sample test log: Disconnected by user charlie
+2026-03-10 13:05:12,david,192.168.1.18,CONNECTION_CLOSED,Sample test log: Session closed for user david
+2026-03-10 13:30:44,alice,192.168.1.10,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for alice from 192.168.1.10
+2026-03-10 14:12:19,bob,192.168.1.12,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for bob from 192.168.1.12
+2026-03-10 14:50:08,eve,192.168.1.22,CONNECTION_CLOSED,Sample test log: Session closed for user eve
+2026-03-10 15:10:27,charlie,192.168.1.15,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for charlie from 192.168.1.15
+2026-03-10 15:42:55,alice,192.168.1.10,CONNECTION_CLOSED,Sample test log: Session closed for user alice
+2026-03-10 16:08:11,david,192.168.1.18,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for david from 192.168.1.18
+2026-03-10 16:35:40,bob,192.168.1.12,CONNECTION_CLOSED,Sample test log: Session closed for user bob
+2026-03-10 17:01:02,charlie,192.168.1.15,CONNECTION_CLOSED,Sample test log: Session closed for user charlie
+2026-03-10 17:15:30,david,192.168.1.18,CONNECTION_CLOSED,Sample test log: Session closed for user david
+2026-03-11 09:01:18,alice,192.168.1.10,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for alice from 192.168.1.10
+2026-03-11 09:14:22,bob,192.168.1.12,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for bob from 192.168.1.12
+2026-03-11 09:40:05,charlie,192.168.1.15,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for charlie from 192.168.1.15
+2026-03-11 10:05:19,david,192.168.1.18,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for david from 192.168.1.18
+2026-03-11 10:22:47,eve,192.168.1.22,SUCCESSFUL_LOGIN,Sample test log: SSH login accepted for eve from 192.168.1.22
+2026-03-11 03:14:02,root,203.0.113.99,FAILED_LOGIN,Sample test log: Failed password for root from 203.0.113.99 port 51204 ssh2
+2026-03-11 03:14:05,root,203.0.113.99,FAILED_LOGIN,Sample test log: Failed password for root from 203.0.113.99 port 51205 ssh2
+2026-03-11 03:14:08,admin,203.0.113.99,INVALID_USER,Sample test log: Invalid user admin from 203.0.113.99 port 51206 ssh2
+2026-03-11 03:14:11,testuser,203.0.113.99,INVALID_USER,Sample test log: Failed password for invalid user testuser from 203.0.113.99 port 51207 ssh2
+2026-03-11 03:14:14,oracle,203.0.113.99,INVALID_USER,Sample test log: Failed password for invalid user oracle from 203.0.113.99 port 51208 ssh2
+2026-03-11 03:18:45,backup_svc,198.51.100.44,SUCCESSFUL_LOGIN,Sample test log: Accepted publickey for backup_svc from 198.51.100.44 port 44120 ssh2 - off-hours automated maintenance example

@@ -1,0 +1,28 @@
+# SAMPLE TEST DATA - Synthetic authentication logs for Practical 14 testing only
+# Not real forensic evidence. Use an open-source dataset (e.g., Loghub OpenSSH_2k.log) for final practical analysis.
+Mar 10 09:02:14 lab-host sshd[1021]: Accepted password for alice from 192.168.1.10 port 50112 ssh2
+Mar 10 09:05:41 lab-host sshd[1025]: Accepted password for bob from 192.168.1.12 port 50140 ssh2
+Mar 10 09:18:03 lab-host sshd[1030]: Accepted password for charlie from 192.168.1.15 port 50201 ssh2
+Mar 10 09:30:22 lab-host sshd[1021]: Received disconnect from 192.168.1.10 port 50112:11: disconnected by user
+Mar 10 10:04:11 lab-host sshd[1044]: Accepted password for david from 192.168.1.18 port 50311 ssh2
+Mar 10 10:15:49 lab-host sshd[1050]: Failed password for eve from 192.168.1.22 port 50350 ssh2
+Mar 10 10:16:05 lab-host sshd[1052]: Accepted password for eve from 192.168.1.22 port 50355 ssh2
+Mar 10 11:02:33 lab-host sshd[1025]: Received disconnect from 192.168.1.12 port 50140:11: disconnected by user
+Mar 10 11:20:10 lab-host sshd[1060]: Accepted password for alice from 192.168.1.10 port 50401 ssh2
+Mar 10 11:45:00 lab-host sshd[1030]: Received disconnect from 192.168.1.15 port 50201:11: disconnected by user
+Mar 10 13:05:12 lab-host sshd[1044]: Received disconnect from 192.168.1.18 port 50311:11: disconnected by user
+Mar 10 14:12:19 lab-host sshd[1071]: Accepted password for bob from 192.168.1.12 port 50512 ssh2
+Mar 10 15:10:27 lab-host sshd[1082]: Accepted password for charlie from 192.168.1.15 port 50600 ssh2
+Mar 10 16:08:11 lab-host sshd[1091]: Accepted password for david from 192.168.1.18 port 50712 ssh2
+Mar 10 16:35:40 lab-host sshd[1071]: Received disconnect from 192.168.1.12 port 50512:11: disconnected by user
+Mar 10 17:01:02 lab-host sshd[1082]: Received disconnect from 192.168.1.15 port 50600:11: disconnected by user
+Mar 11 09:01:18 lab-host sshd[1105]: Accepted password for alice from 192.168.1.10 port 50801 ssh2
+Mar 11 09:14:22 lab-host sshd[1110]: Accepted password for bob from 192.168.1.12 port 50819 ssh2
+Mar 11 09:40:05 lab-host sshd[1115]: Accepted password for charlie from 192.168.1.15 port 50840 ssh2
+Mar 11 10:05:19 lab-host sshd[1120]: Accepted password for david from 192.168.1.18 port 50901 ssh2
+Mar 11 03:14:02 lab-host sshd[1201]: Failed password for root from 203.0.113.99 port 51204 ssh2
+Mar 11 03:14:05 lab-host sshd[1202]: Failed password for root from 203.0.113.99 port 51205 ssh2
+Mar 11 03:14:08 lab-host sshd[1203]: Invalid user admin from 203.0.113.99 port 51206
+Mar 11 03:14:11 lab-host sshd[1204]: Failed password for invalid user testuser from 203.0.113.99 port 51207 ssh2
+Mar 11 03:14:14 lab-host sshd[1205]: Failed password for invalid user oracle from 203.0.113.99 port 51208 ssh2
+Mar 11 03:18:45 lab-host sshd[1210]: Accepted publickey for backup_svc from 198.51.100.44 port 44120 ssh2
