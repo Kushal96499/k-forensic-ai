@@ -1,16 +1,42 @@
-# 1. K-FORENSIC AI — AI-Assisted Digital Forensic Log Analyzer
+# K-FORENSIC AI — AI-Assisted Digital Forensic Log Analyzer
+
+![Version](https://img.shields.io/badge/Version-v1.0.0-00bcd4?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.x-3776ab?style=flat-square&logo=python&logoColor=white)
+![Platforms](https://img.shields.io/badge/Platforms-Windows%2011%20%7C%20Ubuntu%20%7C%20Kali%20Linux-2ea44f?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
+![NFSU](https://img.shields.io/badge/NFSU%20Jaipur-M.Sc.%20DFIS%20Practical%2014-6f42c1?style=flat-square)
 
 A cross-platform Python 3 command-line utility for digital forensic log triage, read-only cryptographic integrity verification, statistical outlier detection with Scikit-learn Isolation Forest, and optional AI-assisted interpretation via Google's official Gemini API (`google-genai` SDK).
 
+> **Quick Navigation:** [Installation](#12-installation-on-windows) · [CLI Usage](#17-cli-commands-and-options) · [System Architecture](#9-system-architecture) · [Sample Results](#25-sample-analysis-results) · [Screenshots](#26-screenshots) · [Forensic Considerations](#28-forensic-considerations)
+
 ---
 
-## 2. Project Overview
+## Index
+
+| Overview & Methodology | Setup & Execution | Analysis & Output | Reference & Governance |
+| :--- | :--- | :--- | :--- |
+| [1. Project Overview](#1-project-overview) | [10. Project Directory Structure](#10-project-directory-structure) | [19. Evidence Integrity Verification](#19-evidence-integrity-verification) | [27. Limitations](#27-limitations) |
+| [2. Project Information](#2-project-information) | [11. How the Tool Works](#11-how-the-tool-works) | [20. Isolation Forest Anomaly Detection](#20-isolation-forest-anomaly-detection) | [28. Forensic Considerations](#28-forensic-considerations) |
+| [3. Objectives](#3-objectives) | [12. Installation on Windows](#12-installation-on-windows) | [21. Gemini AI Interpretation](#21-gemini-ai-interpretation) | [29. Troubleshooting](#29-troubleshooting) |
+| [4. Key Features](#4-key-features) | [13. Installation on Linux](#13-installation-on-linux) | [22. Case-Based Output Management](#22-case-based-output-management) | [30. Future Improvements](#30-future-improvements) |
+| [5. Technologies Used](#5-technologies-used) | [14. Installation on Kali Linux](#14-installation-on-kali-linux) | [23. Output Files Explained](#23-output-files-explained) | [31. Author Information](#31-author-information) |
+| [6. AI-Assisted Analysis Explained](#6-ai-assisted-analysis-explained) | [15. Gemini API Configuration](#15-gemini-api-configuration) | [24. Dataset Information and Attribution](#24-dataset-information-and-attribution) | [32. Academic Context](#32-academic-context) |
+| [7. Machine Learning Methodology](#7-machine-learning-methodology) | [16. First-Time Usage](#16-first-time-usage) | [25. Sample Analysis Results](#25-sample-analysis-results) | [33. License](#33-license) |
+| [8. Digital Forensics Workflow](#8-digital-forensics-workflow) | [17. CLI Commands and Options](#17-cli-commands-and-options) | [26. Screenshots](#26-screenshots) | |
+| [9. System Architecture](#9-system-architecture) | [18. Analysis Modes](#18-analysis-modes) | | |
+
+---
+
+## 1. Project Overview
 
 Digital forensic examiners frequently encounter large authentication and system log files where manual line-by-line review is slow and error-prone. **K-FORENSIC AI** provides a lightweight, structured terminal workflow that preserves original evidence in read-only mode, computes pre- and post-analysis SHA-256 hashes, extracts key forensic attributes (timestamps, usernames, IPv4 addresses, event categories), flags statistical outliers using Isolation Forest, optionally summarizes investigative leads with Google Gemini, and organizes every run into an isolated case folder inside `output/`.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 3. Project Information
+## 2. Project Information
 
 | Attribute | Details |
 | :--- | :--- |
@@ -23,9 +49,11 @@ Digital forensic examiners frequently encounter large authentication and system 
 | **Academic Module** | Practical No. 14 — AI-Assisted Digital Forensic Analysis using Python and Open-Source Forensic Datasets |
 | **Supported Platforms** | Windows 10/11 (PowerShell), Ubuntu Linux, Kali Linux |
 
+[↑ Back to Index](#index)
+
 ---
 
-## 4. Objectives
+## 3. Objectives
 
 - Preserve original forensic log evidence strictly untouched through read-only inspection and pre/post SHA-256 hashing.
 - Parse both structured CSV logs and unstructured plain-text/syslog files (`.csv`, `.txt`, `.log`) into a unified forensic schema.
@@ -34,9 +62,11 @@ Digital forensic examiners frequently encounter large authentication and system 
 - Separate every analysis into a unique, timestamped case folder (`evidence/`, `analysis/`, `reports/`, `case_summary.json`) so prior investigations are never overwritten.
 - Maintain full usability both offline (`Local ML Only`) and online (`AI + ML Analysis`) across Windows and Linux terminals.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 5. Key Features
+## 4. Key Features
 
 - **9-Step Guided Interactive Wizard:** Step-by-step terminal workflow (`main.py`) with `[B] Back`, `[H] Help`, and `[0] Cancel` navigation that preserves entered settings across steps.
 - **Direct CLI Mode:** Supports scripted/non-interactive execution (`-i`, `-c`, `--source-type`, `--case-name`, `--skip-ai`, `--hash`, `--previous-reports`, `--version`, `--help`).
@@ -47,9 +77,11 @@ Digital forensic examiners frequently encounter large authentication and system 
 - **Case-Based Output Management:** Automatically creates `output/<CaseName>_YYYYMMDD_HHMMSS/` with collision-safe suffixes (`_2`, `_3`, ...) and an interactive Previous Cases & Reports browser.
 - **Secure API Key Management:** Stores at most one `GEMINI_API_KEY` entry in local `.env` using atomic temporary-file replacement, hidden `getpass` input, and `0600` permissions on POSIX systems, while never exposing keys in logs, JSON, CSV, or TXT reports.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 6. Technologies Used
+## 5. Technologies Used
 
 | Component | Technology / Library | Purpose |
 | :--- | :--- | :--- |
@@ -58,21 +90,25 @@ Digital forensic examiners frequently encounter large authentication and system 
 | **Machine Learning** | `scikit-learn` (`>=1.3.0`) | Unsupervised outlier detection via `IsolationForest` |
 | **Generative AI** | `google-genai` (`>=1.0.0`) | Official Google Gemini API client SDK |
 | **Terminal Styling** | `colorama` (`>=0.4.6`) | Cross-platform ANSI color support on Windows PowerShell & Linux |
-| **Banner Rendering** | `Pillow` (`>=10.0.0`) | Optional terminal emblem rendering (`assets/nfsu_logo.webp`) with ASCII fallback |
+| **Banner Rendering** | `Pillow` (`>=10.0.0`) | Optional terminal emblem rendering with automatic ASCII fallback |
 | **Standard Library** | `hashlib`, `pathlib`, `re`, `ipaddress`, `argparse`, `json`, `getpass`, `tempfile`, `textwrap` | SHA-256 hashing, regex extraction, IPv4 validation, atomic `.env` writes |
+
+[↑ Back to Index](#index)
 
 ---
 
-## 7. AI-Assisted Analysis Explained
+## 6. AI-Assisted Analysis Explained
 
 K-FORENSIC AI separates forensic analysis into two clearly bounded layers:
 
 1. **Deterministic Local Analysis & Unsupervised ML:** SHA-256 hashing, regex/CSV parsing, frequency counts, and Scikit-learn `IsolationForest` run 100% locally on the examiner's machine without internet access.
 2. **Optional Generative AI Interpretation:** When the examiner chooses `AI + ML Analysis` with a configured `GEMINI_API_KEY`, only summarized statistics and the top 8 flagged anomaly records (not the full raw log file) are sent to Google Gemini to generate a four-part investigative briefing (`Executive Summary`, `Anomaly & Threat Pattern Interpretation`, `Recommended Next Forensic Steps`, and `Evidence & Limitations Note`).
 
+[↑ Back to Index](#index)
+
 ---
 
-## 8. Machine Learning Methodology
+## 7. Machine Learning Methodology
 
 Isolation Forest isolates observations by randomly selecting a feature and a split value between its minimum and maximum bounds. Because rare or unusual events require fewer random splits to isolate, they receive shorter average path lengths and lower decision scores (`anomaly_score < 0` for outliers predicted as `-1`).
 
@@ -89,9 +125,11 @@ K-FORENSIC AI engineers **six numerical features** (`build_ml_features` in `main
 
 **Model Parameters:** `IsolationForest(n_estimators=100, contamination=<user_value>, random_state=42)` (default `contamination=0.05`, configurable in `(0.0, 0.5]`).
 
+[↑ Back to Index](#index)
+
 ---
 
-## 9. Digital Forensics Workflow
+## 8. Digital Forensics Workflow
 
 1. **Configuration & Mode Selection:** Load preferences (`config.json` / `.env`) and choose `AI + ML Analysis` or offline `Local ML Only`.
 2. **Evidence Acquisition & Read-Only Hashing:** Select a dataset, validate non-binary text/CSV readability, and compute its pre-analysis SHA-256 fingerprint without modifying or copying the source file.
@@ -100,9 +138,11 @@ K-FORENSIC AI engineers **six numerical features** (`build_ml_features` in `main
 5. **Anomaly Detection & Optional AI Triage:** Run Isolation Forest locally and, if enabled, request structured interpretation from Google Gemini.
 6. **Post-Analysis Integrity Verification & Reporting:** Recompute SHA-256 to prove the original file remained untouched, export all case artifacts, and allow examiner review.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 10. System Architecture
+## 9. System Architecture
 
 ### Component Architecture Diagram
 
@@ -156,12 +196,14 @@ flowchart TD
     Post -- "Exit" --> Done(["Session Closed Safely"])
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 11. Project Directory Structure
+## 10. Project Directory Structure
 
 ```text
-practical_14_forensic_analysis/
+k-forensic-ai/
 ├── main.py                         # Core CLI utility, 9-step wizard, ML, SHA-256, Gemini, case manager
 ├── requirements.txt                # Python package dependencies
 ├── README.md                       # Project and GitHub documentation
@@ -188,18 +230,22 @@ practical_14_forensic_analysis/
         └── case_summary.json
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 12. How the Tool Works
+## 11. How the Tool Works
 
 1. At startup, `load_local_env()` reads `.env` without overwriting any `GEMINI_API_KEY` already defined in the operating system environment.
-2. `print_banner()` detects terminal width, UTF-8 encoding support, and 24-bit ANSI true-color support to render `assets/nfsu_logo.webp` beside the tool metadata, falling back gracefully to Braille or plain ASCII on narrow or monochrome terminals.
+2. `print_banner()` detects terminal width, UTF-8 encoding support, and 24-bit ANSI true-color support to render an optional emblem in `assets/` beside the tool metadata, falling back gracefully to Braille or plain ASCII when absent or on narrow/monochrome terminals.
 3. If CLI flags such as `-i` or `--hash` are supplied, `main()` runs the requested pipeline directly; otherwise `run_guided_wizard()` launches the interactive 9-step workflow.
 4. During execution, `execute_forensic_pipeline()` reads the evidence file strictly in read-only mode, creates the unique case folder, runs parsing + Isolation Forest + optional Gemini AI, re-verifies the evidence SHA-256 hash, and writes all four case artifacts.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 13. Installation on Windows
+## 12. Installation on Windows
 
 **Platform:** Windows 10 / Windows 11 (PowerShell)
 
@@ -222,9 +268,11 @@ pip install -r requirements.txt
 python main.py
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 14. Installation on Linux
+## 13. Installation on Linux
 
 **Platform:** Ubuntu Linux (22.04 / 24.04 or newer)
 
@@ -247,9 +295,11 @@ pip install -r requirements.txt
 python3 main.py
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 15. Installation on Kali Linux
+## 14. Installation on Kali Linux
 
 **Platform:** Kali Linux
 
@@ -273,9 +323,11 @@ python3 main.py --version
 python3 main.py
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 16. Gemini API Configuration
+## 15. Gemini API Configuration
 
 API keys can be configured in three ways without ever hardcoding secrets in Python files:
 
@@ -294,9 +346,11 @@ API keys can be configured in three ways without ever hardcoding secrets in Pyth
 - Keys are masked in terminal messages (e.g., `AIza****XXXX`) and never written to `config.json`, `case_summary.json`, CSV files, or TXT reports.
 - Keys are sent solely to Google's official Gemini API via the `google-genai` SDK.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 17. First-Time Usage
+## 16. First-Time Usage
 
 When launching `python main.py` before `.env` or `config.json` exists:
 
@@ -304,9 +358,11 @@ When launching `python main.py` before `.env` or `config.json` exists:
 2. **Steps 2–6:** Select analysis mode, select a dataset (`OpenSSH_2k.log`, `sample_auth_logs.csv`, `sample_auth_logs.txt`, or custom path), verify the read-only SHA-256 hash, set `contamination` (default `0.05`), and pick Automatic or Custom case naming.
 3. **Steps 7–9:** Review selections, confirm execution, inspect formatted results in the terminal, open the case folder, or inspect saved cases later via `[4] View Previous Cases & Reports`.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 18. CLI Commands and Options
+## 17. CLI Commands and Options
 
 | Flag / Option | Description | Default |
 | :--- | :--- | :--- |
@@ -345,18 +401,22 @@ python main.py --previous-reports
 python main.py --hash dataset/OpenSSH_2k.log
 ```
 
+[↑ Back to Index](#index)
+
 ---
 
-## 19. Analysis Modes
+## 18. Analysis Modes
 
 | Mode | Internet Required | Components Executed | Behavior When Key Missing |
 | :--- | :--- | :--- | :--- |
 | **AI + ML Analysis** | Yes (Gemini API) | SHA-256 + Log Parser + Isolation Forest + Google Gemini AI | Prompts in Step 2 to enter a key or switch to `Local ML Only`; in CLI mode logs skip reason and completes all local artifacts |
 | **Local ML Only** | No (100% offline) | SHA-256 + Log Parser + Isolation Forest | Makes zero network or Gemini API calls; records `SKIPPED (Local ML Only)` in the report |
 
+[↑ Back to Index](#index)
+
 ---
 
-## 20. Evidence Integrity Verification
+## 19. Evidence Integrity Verification
 
 Every analysis follows strict non-destructive evidence handling:
 
@@ -365,9 +425,11 @@ Every analysis follows strict non-destructive evidence handling:
 3. After parsing, ML scoring, and reporting finish, `compute_sha256(input_path)` runs a second time.
 4. Both `Pre-Analysis SHA-256` and `Post-Analysis SHA-256` are written to `evidence/evidence_hash.txt`, `reports/forensic_report.txt`, and `case_summary.json` (`integrity_verified: true/false`).
 
+[↑ Back to Index](#index)
+
 ---
 
-## 21. Isolation Forest Anomaly Detection
+## 20. Isolation Forest Anomaly Detection
 
 Scikit-learn `IsolationForest` evaluates the 6 engineered features across all parsed rows and assigns:
 
@@ -376,9 +438,11 @@ Scikit-learn `IsolationForest` evaluates the 6 engineered features across all pa
 
 Datasets with fewer than `2` records cannot build a statistical baseline and are labeled `Normal` with a warning; datasets under `10` records emit a small-sample reliability warning.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 22. Gemini AI Interpretation
+## 21. Gemini AI Interpretation
 
 When `AI + ML Analysis` is active:
 
@@ -387,9 +451,11 @@ When `AI + ML Analysis` is active:
 - Authentication errors (`HTTP 400/401/403`) fail immediately without retrying.
 - If Gemini reaches `MAX_TOKENS`, `run_gemini_analysis()` retries once with `16,384` tokens; if still truncated or blocked, the AI section is explicitly marked `INCOMPLETE` or `EMPTY / BLOCKED` without fabricating findings, and all local SHA-256 and Isolation Forest outputs are preserved intact.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 23. Case-Based Output Management
+## 22. Case-Based Output Management
 
 Every run generates a new isolated directory inside `output/`:
 
@@ -397,9 +463,11 @@ Every run generates a new isolated directory inside `output/`:
 - **Custom Naming:** `<SanitizedCustomCaseName>_YYYYMMDD_HHMMSS` (e.g., `output/Unauthorized_Login_Investigation_20261221_114530/`)
 - **Sanitization & Collision Safety:** `sanitize_case_name()` replaces spaces and OS-reserved symbols (`<>:"/\|?*`), handles Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`), and appends `_2`, `_3`, ... if a directory already exists.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 24. Output Files Explained
+## 23. Output Files Explained
 
 Inside each `output/<CaseFolder>/`:
 
@@ -410,9 +478,11 @@ Inside each `output/<CaseFolder>/`:
 | `reports/forensic_report.txt` | Plain Text | Complete formatted forensic report covering Integrity, Log Statistics, Isolation Forest, Top Anomalies, Gemini AI Interpretation, and Case Artifact paths |
 | `case_summary.json` | JSON | Machine-readable case metadata (case name, timestamps, evidence metadata, SHA-256, record counts, contamination, analysis mode, Gemini model/status, relative artifact paths; never stores API keys) |
 
+[↑ Back to Index](#index)
+
 ---
 
-## 25. Dataset Information and Attribution
+## 24. Dataset Information and Attribution
 
 | Dataset File | Classification | Description & Attribution |
 | :--- | :--- | :--- |
@@ -420,11 +490,13 @@ Inside each `output/<CaseFolder>/`:
 | `dataset/sample_auth_logs.csv` | Sample Test Data (Synthetic) | 31 synthetic CSV log rows created strictly for software testing and demonstration (contains benign logins, internal failed login, off-hours service login, and simulated brute-force/invalid-user entries). |
 | `dataset/sample_auth_logs.txt` | Sample Test Data (Synthetic) | 26 synthetic syslog-format lines created strictly for parser testing. |
 
+[↑ Back to Index](#index)
+
 ---
 
-## 26. Sample Analysis Results
+## 25. Sample Analysis Results
 
-The following metrics were directly observed in an actual generated report ([`output/OpenSSH_2k_report_20261221_112820.txt`](output/OpenSSH_2k_report_20261221_112820.txt)) from running K-FORENSIC AI on `dataset/OpenSSH_2k.log` with `contamination=0.05`. These figures describe **this specific 2,000-record dataset only** and should not be treated as universal detection accuracy or general benchmark performance.
+The following metrics were directly observed in an actual generated report (`output/OpenSSH_2k_report_20261221_112820.txt`) from running K-FORENSIC AI on `dataset/OpenSSH_2k.log` with `contamination=0.05`. These figures describe **this specific 2,000-record dataset only** and should not be treated as universal detection accuracy or general benchmark performance.
 
 | Metric | Observed Result (`OpenSSH_2k.log`) |
 | :--- | :--- |
@@ -437,9 +509,11 @@ The following metrics were directly observed in an actual generated report ([`ou
 
 *Note on parser refinement:* In that earlier `11:28:20` report, daemon words such as `"authentication"` were extracted as usernames on disconnect messages; `v1.0.0` updated `NON_USER_TOKENS` in `main.py` to exclude `"authentication"`, `"auth"`, `"method"`, and `"methods"` during username extraction.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 27. Screenshots
+## 26. Screenshots
 
 ### Windows 11 (PowerShell) — True-Color Emblem Banner & Saved Configuration
 
@@ -463,9 +537,11 @@ The following metrics were directly observed in an actual generated report ([`ou
 
 ![Gemini AI Interpretation and Case Artifact Paths](screenshots/07_gemini_ai_report_and_case_files.jpg)
 
+[↑ Back to Index](#index)
+
 ---
 
-## 28. Limitations
+## 27. Limitations
 
 - **Supported Formats:** Supports text-based `.csv`, `.txt`, and `.log` files; binary forensic formats (`.evtx`, `.pcap`, disk images, memory dumps) are rejected safely and not parsed.
 - **IPv4 Extraction:** Extracts IPv4 addresses via regex and `ipaddress.IPv4Address`; IPv6 addresses are not currently extracted.
@@ -473,17 +549,21 @@ The following metrics were directly observed in an actual generated report ([`ou
 - **Statistical Sensitivity:** Isolation Forest flags mathematical outliers within the current file rather than comparing against multi-week historical baselines; very small logs (`< 10` lines) provide weaker statistical baselines.
 - **External API Availability:** Gemini AI features depend on internet connectivity, API quota limits, and model availability; offline environments must use `Local ML Only`.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 29. Forensic Considerations
+## 28. Forensic Considerations
 
 - **An anomaly detected by Isolation Forest is not automatically proof of malicious activity or compromise.** Rare legitimate activity (scheduled backups, off-hours maintenance, infrequent admin commands) can receive negative anomaly scores.
 - **Gemini output is an investigative aid, not an independent forensic conclusion.** K-FORENSIC AI is **not** an autonomous forensic investigation system.
 - The human investigator must validate every flagged log entry, timestamp, account, and AI observation directly against primary evidence and corroborating host/network logs before drawing forensic conclusions.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 30. Troubleshooting
+## 29. Troubleshooting
 
 | Issue | Likely Cause | Resolution |
 | :--- | :--- | :--- |
@@ -493,33 +573,44 @@ The following metrics were directly observed in an actual generated report ([`ou
 | `HTTP 429` or `503` / Slow Gemini reply | Free-tier rate limit or temporary model congestion | The tool automatically fails over across working models after `18s` timeout; use `--skip-ai` or `Local ML Only` for instant offline analysis |
 | Terminal shows raw `[96m` codes or broken box glyphs | Legacy console or `NO_COLOR` / non-UTF-8 pipe | Ensure `colorama` is installed; set UTF-8 encoding or let the automatic ASCII fallback handle narrow/piped terminals |
 
+[↑ Back to Index](#index)
+
 ---
 
-## 31. Future Improvements
+## 30. Future Improvements
 
 - Support for IPv6 address extraction and geolocation/ASN enrichment when offline databases are provided.
 - Multi-file correlation across combined SSH, `sudo`, and web/firewall log sources inside a single case directory.
 - Optional export of normalized timeline artifacts and unit test suite (`pytest`) in CI for automated cross-platform verification.
 - Configurable custom regex profiles for specialized syslog/application formats.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 32. Author Information
+## 31. Author Information
 
 - **Author:** Kushal Kumawat
 - **Program:** M.Sc. Digital Forensics and Information Security
 - **Institution:** National Forensic Sciences University (NFSU), Jaipur Campus
+- **Repository:** [github.com/Kushal96499/k-forensic-ai](https://github.com/Kushal96499/k-forensic-ai)
+
+[↑ Back to Index](#index)
 
 ---
 
-## 33. Academic Context
+## 32. Academic Context
 
 Developed as **Practical No. 14** (*AI-Assisted Digital Forensic Analysis using Python and Open-Source Forensic Datasets*) under the M.Sc. Digital Forensics and Information Security curriculum at National Forensic Sciences University (NFSU), Jaipur Campus. The project emphasizes forensic evidence preservation, transparent ML feature engineering, clear separation between synthetic test data and genuine open-source datasets, and responsible AI-assisted triage.
 
+[↑ Back to Index](#index)
+
 ---
 
-## 34. License
+## 33. License
 
 This project is licensed under the **MIT License** — see [`LICENSE`](LICENSE) for full terms.
 
-*Trademark / Logo Note:* The National Forensic Sciences University (NFSU) name is referenced solely for academic attribution (Practical No. 14, NFSU Jaipur). Institutional and personal image assets (`assets/nfsu_logo.webp` and `assets/kushal_portrait.webp`) are excluded from public Git redistribution via `.gitignore`; when absent, `K-FORENSIC AI` automatically displays its clean ASCII terminal banner. Official university information is available at [nfsu.ac.in](https://www.nfsu.ac.in/).
+*Trademark / Logo Note:* The National Forensic Sciences University (NFSU) name is referenced solely for academic attribution (Practical No. 14, NFSU Jaipur). Institutional and personal image assets (`assets/nfsu_logo.*` and `assets/kushal_portrait.*`) are excluded from public Git redistribution via `.gitignore`; when absent, `K-FORENSIC AI` automatically displays its clean ASCII terminal banner. Official university information is available at [nfsu.ac.in](https://www.nfsu.ac.in/).
+
+[↑ Back to Index](#index)
