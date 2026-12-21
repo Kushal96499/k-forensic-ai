@@ -68,7 +68,9 @@ Digital forensic examiners frequently encounter large authentication and system 
 
 ## 4. Key Features
 
-- **9-Step Guided Interactive Wizard:** Step-by-step terminal workflow (`main.py`) with `[B] Back`, `[H] Help`, and `[0] Cancel` navigation that preserves entered settings across steps.
+- **Cybersecurity Terminal Dashboard:** Boxed `DIGITAL FORENSICS WORKBENCH` header with NFSU shield emblem (true-color/Braille or ASCII shield fallback), live `SYSTEM STATUS` panel (version, Gemini connection, active model, Local ML, evidence engine), and a responsive two-column Main Menu.
+- **9-Step Guided Interactive Wizard:** Step-by-step terminal workflow (`main.py`) with step progress indicators (`1/9`–`9/9`), `[B] Back`, `[H] Help`, and `[0] Cancel` navigation that preserves entered settings across steps.
+- **Structured Tables & Colour-Coded Output:** Readable bordered tables for datasets, event distribution bars, extracted usernames/source IPs, flagged anomalies, and case archives, paired with colour-coded status messages (Green success, Red errors, Yellow warnings, Cyan headings/info, Purple `[AI]` telemetry) and UTF-8/ASCII fallback for Windows PowerShell, VS Code terminal, and Linux.
 - **Direct CLI Mode:** Supports scripted/non-interactive execution (`-i`, `-c`, `--source-type`, `--case-name`, `--skip-ai`, `--hash`, `--previous-reports`, `--version`, `--help`).
 - **SHA-256 Integrity Verification:** Computes cryptographic hashes before and after analysis in strict read-only binary mode (`open(..., "rb")`) and records verification proof in `evidence/evidence_hash.txt`.
 - **Multi-Format Log Parser:** Extracts timestamps, hour-of-day (`0`–`23` or `-1`), usernames (filtering common daemon/status tokens), IPv4 addresses, and normalized event categories (`FAILED_LOGIN`, `INVALID_USER`, `BREAKIN_ATTEMPT`, `SUCCESSFUL_LOGIN`, `CONNECTION_CLOSED`, `SUDO_PRIVILEGE`, `SYSTEM_ERROR`, `SYSTEM_EVENT`).
@@ -164,7 +166,7 @@ flowchart TD
 
 ### Component Breakdown
 
-- **CLI / Guided Wizard:** Parses CLI arguments (`argparse`) or drives the 9-step interactive session with persistent `WizardState`.
+- **CLI / Guided Wizard:** Parses CLI arguments (`argparse`) or drives the 9-step interactive dashboard with persistent `WizardState`, live `SYSTEM STATUS` panel, and two-column command menu.
 - **Case Configuration:** Sanitizes case names cross-platform and guarantees unique timestamped folders with collision suffixes (`_2`, `_3`, ...).
 - **Evidence Dataset Selection:** Discovers files in `./dataset/` or validates custom relative/absolute paths (permissions, extension, non-empty, non-binary).
 - **SHA-256 Integrity Verification:** Streams files in 64 KB chunks (`rb`) before and after analysis to confirm zero modification.
@@ -237,7 +239,7 @@ k-forensic-ai/
 ## 11. How the Tool Works
 
 1. At startup, `load_local_env()` reads `.env` without overwriting any `GEMINI_API_KEY` already defined in the operating system environment.
-2. `print_banner()` detects terminal width, UTF-8 encoding support, and 24-bit ANSI true-color support to render an optional emblem in `assets/` beside the tool metadata, falling back gracefully to Braille or plain ASCII when absent or on narrow/monochrome terminals.
+2. `print_banner()` detects terminal width, UTF-8 encoding support, and 24-bit ANSI true-color support to render an optional emblem in `assets/` beside the tool metadata, falling back gracefully to Braille or a clean ASCII shield emblem when absent or on narrow/monochrome terminals. Box-drawing helpers (`print_panel`, `print_kv_panel`, `print_table`, `print_two_column_panel`) automatically adapt between UTF-8 rounded borders and plain ASCII.
 3. If CLI flags such as `-i` or `--hash` are supplied, `main()` runs the requested pipeline directly; otherwise `run_guided_wizard()` launches the interactive 9-step workflow.
 4. During execution, `execute_forensic_pipeline()` reads the evidence file strictly in read-only mode, creates the unique case folder, runs parsing + Isolation Forest + optional Gemini AI, re-verifies the evidence SHA-256 hash, and writes all four case artifacts.
 
@@ -515,23 +517,33 @@ The following metrics were directly observed in an actual generated report (`out
 
 ## 26. Screenshots
 
-### Windows 11 (PowerShell) — True-Color Emblem Banner & Saved Configuration
+### Windows 11 (PowerShell) — Upgraded Cybersecurity Dashboard
 
-![Windows PowerShell Banner and Step 1](screenshots/02_windows_powershell_banner.png)
+![Header Banner, SYSTEM STATUS Panel & Step 1](screenshots/08_dashboard_banner_status.png)
 
-### Kali Linux — First Launch, ASCII Fallback Banner & Setup
+![Two-Column Main Menu, Analysis Modes & Evidence Datasets](screenshots/09_dashboard_menu_modes_datasets.png)
+
+![SHA-256 Fingerprint, ML Settings, Case Config & Pre-Execution Review](screenshots/10_dashboard_integrity_case_review.png)
+
+![Pipeline Execution Progress Bars, Case Creation & Integrity Verification](screenshots/11_dashboard_execution_progress.png)
+
+![Event Breakdown, Extracted Strings, ML Evaluation & Suspicious Findings](screenshots/12_dashboard_ml_tables_anomalies.png)
+
+![Gemini AI Interpretation, Case Artifacts & Post-Analysis Actions](screenshots/13_dashboard_gemini_ai_artifacts.png)
+
+![Help & Beginner Guide Dashboard](screenshots/14_dashboard_help_guide.png)
+
+### Earlier Terminal Views & Kali Linux Execution
+
+![Windows PowerShell Classic Banner and Step 1](screenshots/02_windows_powershell_banner.png)
 
 ![Kali Linux First Launch and Banner](screenshots/01_kali_first_launch_banner.png)
 
 ![Kali Linux API Key Setup and Dataset Selection](screenshots/03_api_key_setup_dataset_selection.png)
 
-### Evidence Integrity, Case Configuration & Execution
-
 ![SHA-256 Integrity and Case Configuration](screenshots/04_sha256_integrity_case_config.jpg)
 
 ![Automatic Case Creation, Execution Progress, and Gemini Failover](screenshots/05_case_execution_and_failover.jpg)
-
-### Forensic Results, Isolation Forest & Gemini AI Output
 
 ![Results Summary and Isolation Forest Anomalies](screenshots/06_results_ml_anomaly_summary.jpg)
 

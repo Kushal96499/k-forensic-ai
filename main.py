@@ -144,6 +144,7 @@ class Theme:
             self.CYAN = "\033[96m"
             self.BLUE = "\033[94m"
             self.GREEN = "\033[92m"
+            self.PURPLE = "\033[95m"
             self.YELLOW = "\033[93m"
             self.RED = "\033[91m"
             self.WHITE = "\033[97m"
@@ -155,6 +156,7 @@ class Theme:
             self.CYAN = ""
             self.BLUE = ""
             self.GREEN = ""
+            self.PURPLE = ""
             self.YELLOW = ""
             self.RED = ""
             self.WHITE = ""
@@ -187,15 +189,21 @@ class Theme:
 
 
 UI = Theme()
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
-def get_terminal_width(default: int = 80) -> int:
+def get_terminal_width(default: int = 92) -> int:
     """Return current terminal column width safely."""
     try:
         cols = shutil.get_terminal_size((default, 24)).columns
-        return max(40, cols)
+        return max(48, cols)
     except OSError:
         return default
+
+
+def dashboard_width(max_w: int = 92) -> int:
+    """Return a clean, readable dashboard width that never overflows the terminal."""
+    return max(48, min(max_w, get_terminal_width() - 2))
 
 
 def supports_unicode_chars(sample: str = "\u2580\u2584") -> bool:
@@ -229,6 +237,128 @@ def supports_truecolor() -> bool:
     )
 
 
+def get_box_chars() -> dict[str, str]:
+    """Return crisp UTF-8 box-drawing characters with safe ASCII fallback."""
+    if supports_unicode_chars("\u256d\u2500\u256e\u2502\u2570\u256f\u251c\u2524\u252c\u2534\u253c\u2588\u2591\u2022"):
+        return {
+            "tl": "\u256d",
+            "tr": "\u256e",
+            "bl": "\u2570",
+            "br": "\u256f",
+            "h": "\u2500",
+            "v": "\u2502",
+            "ml": "\u251c",
+            "mr": "\u2524",
+            "mt": "\u252c",
+            "mb": "\u2534",
+            "cross": "\u253c",
+            "dh": "\u2550",
+            "fill": "\u2588",
+            "empty": "\u2591",
+            "bullet": "\u2022",
+            "arrow": "\u2192",
+        }
+    return {
+        "tl": "+",
+        "tr": "+",
+        "bl": "+",
+        "br": "+",
+        "h": "-",
+        "v": "|",
+        "ml": "+",
+        "mr": "+",
+        "mt": "+",
+        "mb": "+",
+        "cross": "+",
+        "dh": "=",
+        "fill": "#",
+        "empty": "-",
+        "bullet": "*",
+        "arrow": "->",
+    }
+
+
+def strip_ansi(text: str) -> str:
+    """Remove ANSI escape sequences from text."""
+    return ANSI_ESCAPE_RE.sub("", text)
+
+
+def visible_len(text: str) -> int:
+    """Return the visible character count excluding ANSI escape codes."""
+    return len(strip_ansi(text))
+
+
+def truncate_plain(text: str, max_len: int) -> str:
+    """Truncate plain text cleanly to at most max_len characters."""
+    if max_len <= 0:
+        return ""
+    if len(text) <= max_len:
+        return text
+    if max_len <= 3:
+        return text[:max_len]
+    return text[: max_len - 3] + "..."
+
+
+def truncate_visible(text: str, max_len: int) -> str:
+    """Truncate ANSI-styled text safely without breaking escape sequences."""
+    if visible_len(text) <= max_len:
+        return text
+    if max_len <= 3:
+        return truncate_plain(strip_ansi(text), max_len)
+
+    target = max_len - 3
+    out: list[str] = []
+    vis = 0
+    idx = 0
+    has_ansi = False
+    while idx < len(text) and vis < target:
+        match = ANSI_ESCAPE_RE.match(text, idx)
+        if match:
+            out.append(match.group(0))
+            has_ansi = True
+            idx = match.end()
+            continue
+        out.append(text[idx])
+        vis += 1
+        idx += 1
+    out.append("...")
+    if has_ansi and UI.RESET:
+        out.append(UI.RESET)
+    return "".join(out)
+
+
+def pad_visible(text: str, width: int, align: str = "left") -> str:
+    """Clip and pad ANSI-styled text to an exact visible width."""
+    clipped = truncate_visible(text, width)
+    pad = max(0, width - visible_len(clipped))
+    if align == "right":
+        return (" " * pad) + clipped
+    if align == "center":
+        left_pad = pad // 2
+        right_pad = pad - left_pad
+        return (" " * left_pad) + clipped + (" " * right_pad)
+    return clipped + (" " * pad)
+
+
+def wrap_plain_lines(text: str, width: int) -> list[str]:
+    """Wrap plain text cleanly to width without dropping empty lines."""
+    if width <= 4:
+        return [truncate_plain(text, max(1, width))]
+    lines: list[str] = []
+    for raw in text.splitlines() or [""]:
+        if not raw.strip():
+            lines.append("")
+            continue
+        wrapped = textwrap.wrap(
+            raw,
+            width=width,
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+        lines.extend(wrapped or [""])
+    return lines
+
+
 def print_status(level: str, message: str) -> None:
     """Print a consistent cybersecurity-style status line."""
     prefixes = {
@@ -236,19 +366,227 @@ def print_status(level: str, message: str) -> None:
         "ok": (UI.GREEN, "[+]"),
         "warn": (UI.YELLOW, "[!]"),
         "err": (UI.RED, "[-]"),
+        "ai": (UI.PURPLE, "[AI]"),
     }
-    color, symbol = prefixes.get(level, (UI.WHITE, "[*]"))
+    color, symbol = prefixes.get(level, (UI.CYAN, "[*]"))
     stream = sys.stderr if level == "err" else sys.stdout
     print(f"{color}{UI.BOLD}{symbol}{UI.RESET} {message}", file=stream)
 
 
-def print_section(title: str) -> None:
-    """Print a clean, width-aware section divider."""
-    width = min(76, get_terminal_width())
-    line = "-" * width
-    print(f"\n{UI.BLUE}{UI.BOLD}{line}")
-    print(f"  {title}")
-    print(f"{line}{UI.RESET}")
+def print_section(title: str, subtitle: str | None = None, step_progress: tuple[int, int] | None = None) -> None:
+    """Print a clean, boxed cybersecurity section header."""
+    box = get_box_chars()
+    width = dashboard_width()
+    inner_w = width - 2
+
+    if step_progress is not None:
+        cur, tot = step_progress
+        bar_w = 9
+        filled = max(0, min(bar_w, int(round((cur / max(1, tot)) * bar_w))))
+        pips = f"{UI.CYAN}{box['fill'] * filled}{UI.GREY}{box['empty'] * (bar_w - filled)}{UI.RESET}"
+        right_badge = f"[{pips}] {UI.WHITE}{cur}/{tot}{UI.RESET}"
+        title_styled = f"{UI.CYAN}{UI.BOLD}{title}{UI.RESET}"
+        avail = max(12, inner_w - 2 - visible_len(right_badge) - 2)
+        left_part = pad_visible(title_styled, avail)
+        gap = " " * max(1, inner_w - 2 - visible_len(left_part) - visible_len(right_badge))
+        header_line = f"{left_part}{gap}{right_badge}"
+    else:
+        header_line = pad_visible(f"{UI.CYAN}{UI.BOLD}{title}{UI.RESET}", inner_w - 2)
+
+    print(f"\n{UI.BLUE}{box['tl']}{box['h'] * inner_w}{box['tr']}{UI.RESET}")
+    print(f"{UI.BLUE}{box['v']}{UI.RESET} {header_line} {UI.BLUE}{box['v']}{UI.RESET}")
+    if subtitle:
+        sub_line = pad_visible(f"{UI.GREY}{subtitle}{UI.RESET}", inner_w - 2)
+        print(f"{UI.BLUE}{box['v']}{UI.RESET} {sub_line} {UI.BLUE}{box['v']}{UI.RESET}")
+    print(f"{UI.BLUE}{box['bl']}{box['h'] * inner_w}{box['br']}{UI.RESET}")
+
+
+def print_panel(
+    title: str,
+    lines: list[str],
+    border_color: str | None = None,
+    title_color: str | None = None,
+    width: int | None = None,
+) -> None:
+    """Render a bordered panel with exact padding and ANSI-safe alignment."""
+    box = get_box_chars()
+    b_col = border_color if border_color is not None else UI.BLUE
+    t_col = title_color if title_color is not None else UI.CYAN
+    total_w = width if width is not None else dashboard_width()
+    inner_w = max(20, total_w - 2)
+    content_w = inner_w - 2
+
+    if title:
+        title_str = f" {t_col}{UI.BOLD}{truncate_plain(title, max(8, inner_w - 6))}{UI.RESET}{b_col} "
+        rem = max(0, inner_w - 2 - visible_len(title_str))
+        top_border = f"{b_col}{box['tl']}{box['h'] * 2}{title_str}{box['h'] * rem}{box['tr']}{UI.RESET}"
+    else:
+        top_border = f"{b_col}{box['tl']}{box['h'] * inner_w}{box['tr']}{UI.RESET}"
+
+    print(top_border)
+    for line in lines:
+        if line == "---":
+            print(f"{b_col}{box['ml']}{box['h'] * inner_w}{box['mr']}{UI.RESET}")
+        else:
+            padded = pad_visible(line, content_w)
+            print(f"{b_col}{box['v']}{UI.RESET} {padded} {b_col}{box['v']}{UI.RESET}")
+    print(f"{b_col}{box['bl']}{box['h'] * inner_w}{box['br']}{UI.RESET}")
+
+
+def print_kv_panel(
+    title: str,
+    items: list[tuple[str, str]],
+    border_color: str | None = None,
+    title_color: str | None = None,
+    label_width: int | None = None,
+    width: int | None = None,
+) -> None:
+    """Render aligned key-value pairs inside a bordered panel with safe wrapping."""
+    total_w = width if width is not None else dashboard_width()
+    content_w = max(24, total_w - 4)
+    max_lbl = max((len(k) for k, _ in items if k != "---"), default=12)
+    lbl_w = label_width if label_width is not None else min(22, max(12, max_lbl))
+    val_w = max(12, content_w - lbl_w - 3)
+
+    lines: list[str] = []
+    for key, val in items:
+        if key == "---":
+            lines.append("---")
+            continue
+        plain_val = strip_ansi(val)
+        if visible_len(val) <= val_w:
+            lines.append(f"{UI.CYAN}{key:<{lbl_w}}{UI.RESET} {UI.GREY}:{UI.RESET} {val}")
+        else:
+            # Preserve color of single-colored value if wrapping is needed
+            color_prefix = ""
+            m_ansi = ANSI_ESCAPE_RE.match(val)
+            if m_ansi:
+                color_prefix = m_ansi.group(0)
+            wrapped = wrap_plain_lines(plain_val, val_w)
+            for idx, chunk in enumerate(wrapped):
+                styled_chunk = f"{color_prefix}{chunk}{UI.RESET}" if color_prefix else chunk
+                if idx == 0:
+                    lines.append(f"{UI.CYAN}{key:<{lbl_w}}{UI.RESET} {UI.GREY}:{UI.RESET} {styled_chunk}")
+                else:
+                    lines.append(f"{' ' * lbl_w}   {styled_chunk}")
+
+    print_panel(title, lines, border_color=border_color, title_color=title_color, width=total_w)
+
+
+def print_table(
+    title: str,
+    headers: list[str],
+    rows: list[list[str]],
+    alignments: list[str] | None = None,
+    border_color: str | None = None,
+    title_color: str | None = None,
+    max_width: int | None = None,
+) -> None:
+    """Render a bordered, terminal-width-safe table with aligned columns."""
+    if not headers:
+        return
+    box = get_box_chars()
+    b_col = border_color if border_color is not None else UI.BLUE
+    t_col = title_color if title_color is not None else UI.CYAN
+    total_w = max_width if max_width is not None else dashboard_width()
+    ncols = len(headers)
+    aligns = alignments or ["left"] * ncols
+
+    # Compute natural column widths
+    widths = [visible_len(h) for h in headers]
+    for row in rows:
+        for i in range(ncols):
+            cell = row[i] if i < len(row) else ""
+            widths[i] = max(widths[i], visible_len(cell))
+
+    # Each column occupies col_w + 2 spaces padding + 1 separator; outer borders add 1
+    overhead = (3 * ncols) + 1
+    avail_for_cols = max(ncols * 4, total_w - overhead)
+    if sum(widths) > avail_for_cols:
+        # Proportionally shrink widest columns while keeping at least 4 chars per column
+        min_w = [min(w, max(4, visible_len(headers[i]))) for i, w in enumerate(widths)]
+        while sum(widths) > avail_for_cols:
+            widest_idx = max(range(ncols), key=lambda idx: widths[idx] - min_w[idx])
+            if widths[widest_idx] <= min_w[widest_idx]:
+                widest_idx = max(range(ncols), key=lambda idx: widths[idx])
+                if widths[widest_idx] <= 3:
+                    break
+            widths[widest_idx] -= 1
+
+    table_inner_w = sum(w + 2 for w in widths) + (ncols - 1)
+    if title:
+        title_str = f" {t_col}{UI.BOLD}{truncate_plain(title, max(8, table_inner_w - 6))}{UI.RESET}{b_col} "
+        rem = max(0, table_inner_w - 2 - visible_len(title_str))
+        print(f"{b_col}{box['tl']}{box['h'] * 2}{title_str}{box['h'] * rem}{box['tr']}{UI.RESET}")
+    else:
+        seg = [box["h"] * (w + 2) for w in widths]
+        print(f"{b_col}{box['tl']}{box['mt'].join(seg)}{box['tr']}{UI.RESET}")
+
+    header_cells = [
+        f" {pad_visible(f'{UI.CYAN}{UI.BOLD}{headers[i]}{UI.RESET}', widths[i], aligns[i])} "
+        for i in range(ncols)
+    ]
+    print(f"{b_col}{box['v']}{UI.RESET}" + f"{b_col}{box['v']}{UI.RESET}".join(header_cells) + f"{b_col}{box['v']}{UI.RESET}")
+
+    sep_seg = [box["h"] * (w + 2) for w in widths]
+    print(f"{b_col}{box['ml']}{box['cross'].join(sep_seg)}{box['mr']}{UI.RESET}")
+
+    for row in rows:
+        row_cells = [
+            f" {pad_visible(row[i] if i < len(row) else '', widths[i], aligns[i])} "
+            for i in range(ncols)
+        ]
+        print(f"{b_col}{box['v']}{UI.RESET}" + f"{b_col}{box['v']}{UI.RESET}".join(row_cells) + f"{b_col}{box['v']}{UI.RESET}")
+
+    bot_seg = [box["h"] * (w + 2) for w in widths]
+    print(f"{b_col}{box['bl']}{box['mb'].join(bot_seg)}{box['br']}{UI.RESET}")
+
+
+def print_two_column_panel(
+    panel_title: str,
+    left_title: str,
+    left_lines: list[str],
+    right_title: str,
+    right_lines: list[str],
+    border_color: str | None = None,
+    width: int | None = None,
+) -> None:
+    """Render a responsive two-column boxed panel (stacks vertically on narrow screens)."""
+    total_w = width if width is not None else dashboard_width()
+    if total_w < 74:
+        combined = [f"{UI.CYAN}{UI.BOLD}{left_title}{UI.RESET}", *left_lines, "---", f"{UI.CYAN}{UI.BOLD}{right_title}{UI.RESET}", *right_lines]
+        print_panel(panel_title, combined, border_color=border_color, width=total_w)
+        return
+
+    box = get_box_chars()
+    b_col = border_color if border_color is not None else UI.BLUE
+    inner_w = total_w - 2
+    col_inner = (inner_w - 1) // 2
+    right_inner = inner_w - 1 - col_inner
+    left_content_w = col_inner - 2
+    right_content_w = right_inner - 2
+
+    if panel_title:
+        t_str = f" {UI.CYAN}{UI.BOLD}{panel_title}{UI.RESET}{b_col} "
+        rem = max(0, inner_w - 2 - visible_len(t_str))
+        print(f"{b_col}{box['tl']}{box['h'] * 2}{t_str}{box['h'] * rem}{box['tr']}{UI.RESET}")
+    else:
+        print(f"{b_col}{box['tl']}{box['h'] * col_inner}{box['mt']}{box['h'] * right_inner}{box['tr']}{UI.RESET}")
+
+    l_hdr = pad_visible(f"{UI.PURPLE}{UI.BOLD}{left_title}{UI.RESET}", left_content_w)
+    r_hdr = pad_visible(f"{UI.CYAN}{UI.BOLD}{right_title}{UI.RESET}", right_content_w)
+    print(f"{b_col}{box['v']}{UI.RESET} {l_hdr} {b_col}{box['v']}{UI.RESET} {r_hdr} {b_col}{box['v']}{UI.RESET}")
+    print(f"{b_col}{box['ml']}{box['h'] * col_inner}{box['cross']}{box['h'] * right_inner}{box['mr']}{UI.RESET}")
+
+    row_count = max(len(left_lines), len(right_lines))
+    for i in range(row_count):
+        l_raw = left_lines[i] if i < len(left_lines) else ""
+        r_raw = right_lines[i] if i < len(right_lines) else ""
+        l_cell = pad_visible(l_raw, left_content_w)
+        r_cell = pad_visible(r_raw, right_content_w)
+        print(f"{b_col}{box['v']}{UI.RESET} {l_cell} {b_col}{box['v']}{UI.RESET} {r_cell} {b_col}{box['v']}{UI.RESET}")
+
+    print(f"{b_col}{box['bl']}{box['h'] * col_inner}{box['mb']}{box['h'] * right_inner}{box['br']}{UI.RESET}")
 
 
 def find_asset_path(stem: str) -> Path | None:
@@ -422,98 +760,146 @@ def render_image_contour_braille(
         return [], 0
 
 
+def render_ascii_shield_emblem() -> tuple[list[str], int]:
+    """Render a clean 17-column ASCII shield emblem when no image asset is present."""
+    shield = [
+        f"  {UI.YELLOW}.-----------.{UI.RESET}  ",
+        f" {UI.YELLOW}/{UI.RESET}  {UI.CYAN}{UI.BOLD}K-FORENSIC{UI.RESET} {UI.YELLOW}\\{UI.RESET} ",
+        f"{UI.BLUE}|{UI.RESET}   +---+---+   {UI.BLUE}|{UI.RESET}",
+        f"{UI.BLUE}|{UI.RESET}   | {UI.CYAN}N{UI.RESET} | {UI.PURPLE}F{UI.RESET} |   {UI.BLUE}|{UI.RESET}",
+        f"{UI.BLUE}|{UI.RESET}   +---+---+   {UI.BLUE}|{UI.RESET}",
+        f"{UI.BLUE}|{UI.RESET}   | {UI.PURPLE}S{UI.RESET} | {UI.GREEN}U{UI.RESET} |   {UI.BLUE}|{UI.RESET}",
+        f" {UI.BLUE}\\{UI.RESET}  +---+---+  {UI.BLUE}/{UI.RESET} ",
+        f"  {UI.BLUE}'.{UI.RESET}   {UI.CYAN}{UI.BOLD}AI{UI.RESET}    {UI.BLUE}.'{UI.RESET}  ",
+        f"    {UI.BLUE}'-------'{UI.RESET}    ",
+    ]
+    return shield, 17
+
+
 def print_banner() -> None:
     """
-    Display the K-FORENSIC AI startup banner with the NFSU emblem on the left
-    and clean tool/academic metadata on the right, with ASCII fallback for narrow terminals.
+    Display the K-FORENSIC AI startup banner with the shield emblem on the left
+    and prominent title + clean academic metadata on the right, with exact alignment.
     """
+    box = get_box_chars()
     term_width = get_terminal_width()
-    divider_len = len(f"Program      : {APP_PROGRAM}")
-    center_lines = [
-        f"{UI.CYAN}{UI.BOLD}{APP_NAME}{UI.RESET}",
-        f"{UI.WHITE}{UI.BOLD}{APP_SUBTITLE}{UI.RESET}",
-        f"{UI.BLUE}{'-' * divider_len}{UI.RESET}",
-        f"{UI.GREY}Developed by : {UI.WHITE}{APP_AUTHOR}{UI.RESET}",
-        f"{UI.GREY}Program      : {APP_PROGRAM}{UI.RESET}",
-        f"{UI.GREY}Institution  : {APP_INSTITUTION}{UI.RESET}",
-        f"{UI.GREY}Practical    : {UI.CYAN}{APP_PRACTICAL}{UI.RESET}  {UI.GREY}|  Version {UI.WHITE}v{TOOL_VERSION}{UI.RESET}",
-    ]
-    plain_center_widths = [
-        len(APP_NAME),
-        len(APP_SUBTITLE),
-        divider_len,
-        len(f"Developed by : {APP_AUTHOR}"),
-        len(f"Program      : {APP_PROGRAM}"),
-        len(f"Institution  : {APP_INSTITUTION}"),
-        len(f"Practical    : {APP_PRACTICAL}  |  Version v{TOOL_VERSION}"),
-    ]
-    center_width = max(plain_center_widths)
+    total_w = dashboard_width(92)
+    inner_w = total_w - 2
 
     logo_path = find_asset_path("nfsu_logo")
     logo_lines: list[str] = []
     logo_w = 0
 
     if term_width >= 82 and logo_path is not None:
+        max_cols = 20 if term_width < 96 else 22
+        rows = 12 if term_width < 96 else 13
         if supports_truecolor():
             logo_lines, logo_w = render_image_halfblock_truecolor(
-                logo_path, target_rows=14, max_cols=24
+                logo_path, target_rows=rows, max_cols=max_cols
             )
         else:
             logo_lines, logo_w = render_image_contour_braille(
                 logo_path, target_rows=10, max_cols=18
             )
+            if logo_lines:
+                logo_lines = [f"{UI.CYAN}{line}{UI.RESET}" for line in logo_lines]
 
-    needed_2col = logo_w + center_width + 7
+    if not logo_lines and term_width >= 84:
+        logo_lines, logo_w = render_ascii_shield_emblem()
+
+    right_max = (inner_w - logo_w - 6) if logo_lines else (inner_w - 2)
+    title_badge = f"{UI.CYAN}{UI.BOLD}>>>  {APP_NAME}  <<<{UI.RESET}   {UI.PURPLE}{UI.BOLD}[v{TOOL_VERSION}]{UI.RESET}"
+    subtitle_line = f"{UI.WHITE}{UI.BOLD}{APP_SUBTITLE}{UI.RESET}"
+    sep_len = max(24, min(right_max, visible_len(f"Programme   : {APP_PROGRAM}")))
+
+    center_lines = [
+        title_badge,
+        subtitle_line,
+        f"{UI.BLUE}{box['h'] * sep_len}{UI.RESET}",
+        f"{UI.CYAN}Developer   :{UI.RESET} {UI.WHITE}{APP_AUTHOR}{UI.RESET}",
+        f"{UI.CYAN}Programme   :{UI.RESET} {UI.WHITE}{APP_PROGRAM}{UI.RESET}",
+        f"{UI.CYAN}Institution :{UI.RESET} {UI.WHITE}{APP_INSTITUTION}{UI.RESET}",
+        f"{UI.CYAN}Practical   :{UI.RESET} {UI.GREEN}{APP_PRACTICAL}{UI.RESET}  {UI.GREY}|{UI.RESET}  {UI.PURPLE}AI + ML Forensics{UI.RESET}",
+    ]
+
+    needed_2col = logo_w + max(visible_len(x) for x in center_lines) + 8
     if logo_lines and needed_2col <= term_width:
+        content_w = max(total_w, needed_2col) - 2
+        right_w = content_w - logo_w - 6
         total_rows = max(len(logo_lines), len(center_lines))
-        inner_w = logo_w + 3 + center_width + 2
-        border = "+" + "=" * inner_w + "+"
-
-        print(f"\n{UI.BLUE}{UI.BOLD}{border}{UI.RESET}")
         logo_pad_top = (total_rows - len(logo_lines)) // 2
         center_pad_top = (total_rows - len(center_lines)) // 2
+
+        top_tag = f" {UI.CYAN}{UI.BOLD}DIGITAL FORENSICS WORKBENCH{UI.RESET}{UI.BLUE} "
+        rem_top = max(0, content_w - 2 - visible_len(top_tag))
+        print(f"\n{UI.BLUE}{box['tl']}{box['h'] * 2}{top_tag}{box['h'] * rem_top}{box['tr']}{UI.RESET}")
 
         for idx in range(total_rows):
             l_idx = idx - logo_pad_top
             c_idx = idx - center_pad_top
+            l_str = pad_visible(logo_lines[l_idx], logo_w) if 0 <= l_idx < len(logo_lines) else (" " * logo_w)
+            c_str = pad_visible(center_lines[c_idx], right_w) if 0 <= c_idx < len(center_lines) else (" " * right_w)
+            print(f"{UI.BLUE}{box['v']}{UI.RESET} {l_str}  {UI.BLUE}{box['v']}{UI.RESET} {c_str} {UI.BLUE}{box['v']}{UI.RESET}")
 
-            l_str = logo_lines[l_idx] if 0 <= l_idx < len(logo_lines) else (" " * logo_w)
-            if not supports_truecolor() and 0 <= l_idx < len(logo_lines):
-                l_str = f"{UI.CYAN}{l_str}{UI.RESET}"
-
-            if 0 <= c_idx < len(center_lines):
-                c_colored = center_lines[c_idx]
-                c_pad = " " * (center_width - plain_center_widths[c_idx])
-                c_str = c_colored + c_pad
-            else:
-                c_str = " " * center_width
-
-            print(f"{UI.BLUE}|{UI.RESET} {l_str}   {c_str} {UI.BLUE}|{UI.RESET}")
-
-        print(f"{UI.BLUE}{UI.BOLD}{border}{UI.RESET}")
+        print(f"{UI.BLUE}{box['bl']}{box['h'] * (logo_w + 3)}{box['mb']}{box['h'] * (right_w + 2)}{box['br']}{UI.RESET}")
         return
 
-    # Clean ASCII fallback banner (supports narrow, piped, or non-Unicode terminals)
-    box_width = max(40, min(term_width - 2, max(center_width + 4, 62)))
-    top = "+" + "=" * box_width + "+"
-    sep = "+" + "-" * box_width + "+"
+    # Clean single-column boxed header for narrow terminals
+    print()
+    print_panel(
+        "DIGITAL FORENSICS WORKBENCH",
+        center_lines,
+        border_color=UI.BLUE,
+        title_color=UI.CYAN,
+        width=total_w,
+    )
 
-    def clip_pad(plain: str, styled: str) -> str:
-        if len(plain) <= box_width - 2:
-            return styled + (" " * (box_width - 2 - len(plain)))
-        return plain[: box_width - 5] + "..."
 
-    print(f"\n{UI.BLUE}{UI.BOLD}{top}{UI.RESET}")
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(APP_NAME, f'{UI.CYAN}{UI.BOLD}{APP_NAME}{UI.RESET}')} {UI.BLUE}|{UI.RESET}")
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(APP_SUBTITLE, f'{UI.WHITE}{UI.BOLD}{APP_SUBTITLE}{UI.RESET}')} {UI.BLUE}|{UI.RESET}")
-    print(f"{UI.BLUE}{sep}{UI.RESET}")
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(f'Developed by : {APP_AUTHOR}', f'{UI.GREY}Developed by : {UI.WHITE}{APP_AUTHOR}{UI.RESET}')} {UI.BLUE}|{UI.RESET}")
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(f'Program      : {APP_PROGRAM}', f'{UI.GREY}Program      : {APP_PROGRAM}{UI.RESET}')} {UI.BLUE}|{UI.RESET}")
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(f'Institution  : {APP_INSTITUTION}', f'{UI.GREY}Institution  : {APP_INSTITUTION}{UI.RESET}')} {UI.BLUE}|{UI.RESET}")
-    ver_plain = f"Practical    : {APP_PRACTICAL}  |  Version v{TOOL_VERSION}"
-    ver_styled = f"{UI.GREY}Practical    : {UI.CYAN}{APP_PRACTICAL}{UI.RESET}  {UI.GREY}|  Version {UI.WHITE}v{TOOL_VERSION}{UI.RESET}"
-    print(f"{UI.BLUE}|{UI.RESET} {clip_pad(ver_plain, ver_styled)} {UI.BLUE}|{UI.RESET}")
-    print(f"{UI.BLUE}{UI.BOLD}{top}{UI.RESET}")
+def print_system_status_panel(
+    gemini_status: str,
+    active_model: str,
+    analysis_mode: str,
+    contamination: float = 0.05,
+    has_key: bool = False,
+) -> None:
+    """Display the boxed SYSTEM STATUS panel reflecting real runtime subsystem states."""
+    status_map = {
+        "ACTIVE": f"{UI.GREEN}CONNECTED / ACTIVE{UI.RESET}",
+        "QUOTA": f"{UI.YELLOW}KEY RECOGNIZED (QUOTA EXCEEDED){UI.RESET}",
+        "BUSY": f"{UI.YELLOW}KEY RECOGNIZED (SERVICE BUSY){UI.RESET}",
+        "OFFLINE": f"{UI.YELLOW}OFFLINE / UNREACHABLE{UI.RESET}",
+        "INVALID": f"{UI.RED}INVALID / REJECTED KEY{UI.RESET}",
+        "NO_SDK": f"{UI.RED}SDK MISSING (google-genai){UI.RESET}",
+        "NOT_CONFIGURED": f"{UI.YELLOW}NOT CONFIGURED (Offline Mode){UI.RESET}",
+    }
+    gemini_disp = status_map.get(gemini_status, f"{UI.YELLOW}{gemini_status}{UI.RESET}")
+
+    if not GENAI_AVAILABLE:
+        model_disp = f"{UI.RED}Unavailable (google-genai not installed){UI.RESET}"
+    elif has_key and analysis_mode == "ai_ml":
+        model_disp = f"{UI.PURPLE}{active_model}{UI.RESET} {UI.GREY}(Failover pool: {len(WORKING_GEMINI_MODELS)} models){UI.RESET}"
+    elif has_key:
+        model_disp = f"{UI.PURPLE}{active_model}{UI.RESET} {UI.GREY}(Standby — Local ML mode active){UI.RESET}"
+    else:
+        model_disp = f"{UI.GREY}{active_model} (Standby — No API key){UI.RESET}"
+
+    ml_disp = f"{UI.GREEN}READY{UI.RESET} {UI.GREY}(Scikit-learn IsolationForest | contamination={contamination}){UI.RESET}"
+    engine_disp = f"{UI.GREEN}READY{UI.RESET} {UI.GREY}(Read-Only SHA-256 + Multi-Format Parser: .csv/.txt/.log){UI.RESET}"
+
+    items = [
+        ("Application Version", f"{UI.CYAN}{APP_NAME} v{TOOL_VERSION}{UI.RESET}"),
+        ("Gemini Connection", gemini_disp),
+        ("Active Gemini Model", model_disp),
+        ("Local ML Model", ml_disp),
+        ("Evidence Engine", engine_disp),
+    ]
+    print_kv_panel(
+        "SYSTEM STATUS",
+        items,
+        border_color=UI.CYAN,
+        title_color=UI.CYAN,
+        label_width=21,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -883,7 +1269,7 @@ def prompt_and_save_api_key() -> bool:
             f"Input length is {len(cleaned)} chars—ensure you did not paste twice or copy an OAuth token.",
         )
 
-    print_status("info", f"Testing connection to Google Gemini API ({DEFAULT_GEMINI_MODEL})...")
+    print_status("ai", f"Testing connection to Google Gemini API ({DEFAULT_GEMINI_MODEL})...")
     conn_state, conn_msg = test_gemini_connection(cleaned, model_name=DEFAULT_GEMINI_MODEL)
 
     if conn_state == "INVALID":
@@ -902,7 +1288,7 @@ def prompt_and_save_api_key() -> bool:
         print_status("ok", conn_msg)
     else:
         print_status("warn", f"Connection test note: {conn_msg}")
-        print_status("info", "Key saved to .env; Gemini availability depends on quota/network.")
+        print_status("ai", "Key saved to .env; Gemini availability depends on quota/network.")
 
     if entry_count == 1:
         print_status("ok", f"Verified: exactly 1 GEMINI_API_KEY entry exists in {ENV_FILE.name}.")
@@ -916,7 +1302,7 @@ def prompt_and_save_api_key() -> bool:
             "the new key is active in this session and saved to .env.",
         )
 
-    print_status("info", "AI preference saved to config.json (AI + ML Analysis).")
+    print_status("ai", "AI preference saved to config.json (AI + ML Analysis).")
     return True
 
 
@@ -1829,19 +2215,25 @@ def discover_previous_cases(output_dir: Path) -> list[dict[str, Any]]:
 
 
 def _display_text_artifact(path: Path, title: str) -> None:
-    """Print a text artifact file cleanly in the terminal."""
+    """Print a text artifact file cleanly inside a framed terminal view."""
     if not path.exists() or not path.is_file():
         print_status("warn", f"Artifact not found: {path}")
         return
-    print_section(title)
+    print_section(title, subtitle=f"Source: {path}")
     try:
-        print(path.read_text(encoding="utf-8", errors="replace"))
+        content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        box = get_box_chars()
+        width = dashboard_width()
+        print(f"{UI.BLUE}{box['h'] * width}{UI.RESET}")
+        for line in content:
+            print(f"  {line}")
+        print(f"{UI.BLUE}{box['h'] * width}{UI.RESET}")
     except OSError as exc:
         print_status("err", f"Could not read {path.name}: {exc}")
 
 
 def _preview_csv_anomalies(csv_path: Path) -> None:
-    """Display top flagged anomalies (or top rows) from anomaly_results.csv."""
+    """Display top flagged anomalies (or top rows) from anomaly_results.csv in a table."""
     if not csv_path.exists() or not csv_path.is_file():
         print_status("warn", f"CSV findings not found: {csv_path}")
         return
@@ -1853,17 +2245,33 @@ def _preview_csv_anomalies(csv_path: Path) -> None:
 
     print_section(f"CSV ANOMALY PREVIEW — {csv_path.parent.parent.name}")
     anomalies = df[df["ml_label"] == "Anomaly"] if "ml_label" in df.columns else df.head(0)
-    print(f"  Total Rows: {len(df)} | Flagged Anomalies: {len(anomalies)}")
+    print_status("info", f"Total Rows: {len(df)} | Flagged Anomalies: {len(anomalies)}")
     preview_df = anomalies.sort_values(by="anomaly_score", ascending=True).head(15) if not anomalies.empty else df.head(10)
+
+    table_rows: list[list[str]] = []
     for _, row in preview_df.iterrows():
-        print(
-            f"  - #{str(row.get('record_id', '-')):<4} | "
-            f"Label: {str(row.get('ml_label', '-')):<7} | "
-            f"Score: {float(row.get('anomaly_score', 0.0)):>7.4f} | "
-            f"IP: {str(row.get('ip_address', '-')):<15} | "
-            f"User: {str(row.get('username', '-')):<12} | "
-            f"Event: {str(row.get('event_type', '-'))}"
+        lbl = str(row.get("ml_label", "-"))
+        lbl_styled = f"{UI.YELLOW}{lbl}{UI.RESET}" if lbl == "Anomaly" else f"{UI.GREEN}{lbl}{UI.RESET}"
+        score_val = float(row.get("anomaly_score", 0.0))
+        score_styled = f"{UI.YELLOW}{score_val:>7.4f}{UI.RESET}" if score_val < 0 else f"{score_val:>7.4f}"
+        table_rows.append(
+            [
+                f"#{row.get('record_id', '-')}",
+                lbl_styled,
+                score_styled,
+                str(row.get("ip_address", "-")),
+                str(row.get("username", "-")),
+                str(row.get("event_type", "-")),
+            ]
         )
+
+    print_table(
+        "ANOMALY RESULTS PREVIEW",
+        ["ID", "Label", "Score", "IP Address", "Username", "Event Type"],
+        table_rows,
+        alignments=["right", "left", "right", "left", "left", "left"],
+        border_color=UI.BLUE,
+    )
 
 
 def _inspect_case_menu(case_info: dict[str, Any]) -> None:
@@ -1871,31 +2279,42 @@ def _inspect_case_menu(case_info: dict[str, Any]) -> None:
     summary = case_info["summary"]
     while True:
         print_section(f"CASE DETAILS — {case_info['case_name']}")
-        print(f"  Folder Name      : {case_info['folder_name']}")
-        print(f"  Created At       : {case_info['created_at']}")
-        print(f"  Evidence File    : {case_info['evidence_filename']}")
-        print(f"  Analysis Mode    : {case_info['analysis_mode']}")
-        print(f"  Available Files  : {case_info['availability']}")
+        items: list[tuple[str, str]] = [
+            ("Folder Name", case_info["folder_name"]),
+            ("Created At", case_info["created_at"]),
+            ("Evidence File", case_info["evidence_filename"]),
+            ("Analysis Mode", case_info["analysis_mode"]),
+            ("Available Files", f"{UI.GREEN}{case_info['availability']}{UI.RESET}"),
+        ]
         if summary:
-            print(
-                f"  Records / Anom.  : {summary.get('total_parsed_records', '-')} total | "
-                f"Normal={summary.get('normal_record_count', '-')} | "
-                f"Anomaly={summary.get('anomaly_record_count', '-')}"
+            items.extend(
+                [
+                    (
+                        "Records / Anom.",
+                        f"{summary.get('total_parsed_records', '-')} total | "
+                        f"{UI.GREEN}Normal={summary.get('normal_record_count', '-')}{UI.RESET} | "
+                        f"{UI.YELLOW}Anomaly={summary.get('anomaly_record_count', '-')}{UI.RESET}",
+                    ),
+                    ("SHA-256 Hash", f"{UI.GREEN}{summary.get('sha256_hash', 'Unknown')}{UI.RESET}"),
+                    (
+                        "Gemini AI",
+                        f"{UI.PURPLE}{summary.get('gemini_ai_status', 'Unknown')}{UI.RESET} "
+                        f"{UI.GREY}(model: {summary.get('gemini_model') or 'None'}){UI.RESET}",
+                    ),
+                ]
             )
-            print(f"  SHA-256 Hash     : {summary.get('sha256_hash', 'Unknown')}")
-            print(
-                f"  Gemini AI        : {summary.get('gemini_ai_status', 'Unknown')} "
-                f"(model: {summary.get('gemini_model') or 'None'})"
-            )
+        print_kv_panel("CASE METADATA", items, border_color=UI.BLUE, label_width=18)
 
-        print(
-            "\n  [1] View Forensic Report (reports/forensic_report.txt)\n"
-            "  [2] View Case Summary & Evidence Hash (JSON + SHA-256 record)\n"
-            "  [3] Preview Anomaly Results (analysis/anomaly_results.csv)\n"
-            "  [4] Open Case Folder in File Manager\n"
-            "  [B] Back to Previous Cases List"
-        )
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}case > {UI.RESET}").strip().lower()
+        menu_lines = [
+            f"  {UI.CYAN}{UI.BOLD}[1]{UI.RESET} View Forensic Report {UI.GREY}(reports/forensic_report.txt){UI.RESET}",
+            f"  {UI.CYAN}{UI.BOLD}[2]{UI.RESET} View Case Summary & Evidence Hash {UI.GREY}(JSON + SHA-256){UI.RESET}",
+            f"  {UI.CYAN}{UI.BOLD}[3]{UI.RESET} Preview Anomaly Results {UI.GREY}(analysis/anomaly_results.csv){UI.RESET}",
+            f"  {UI.GREEN}{UI.BOLD}[4]{UI.RESET} Open Case Folder in File Manager",
+            f"  {UI.YELLOW}{UI.BOLD}[B]{UI.RESET} Back to Previous Cases List",
+        ]
+        print_panel("CASE ACTIONS", menu_lines, border_color=UI.BLUE)
+
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [case] > {UI.RESET}").strip().lower()
         if choice == "1":
             _display_text_artifact(case_info["report_path"], f"FORENSIC REPORT — {case_info['case_name']}")
         elif choice == "2":
@@ -1914,23 +2333,41 @@ def _inspect_case_menu(case_info: dict[str, Any]) -> None:
 def browse_previous_cases(output_dir: Path = DEFAULT_OUTPUT_DIR) -> None:
     """Scan output/ for case folders, list metadata, and let the user inspect reports."""
     while True:
-        print_section("PREVIOUS INVESTIGATION CASES & REPORTS")
+        print_section("PREVIOUS INVESTIGATION CASES & REPORTS", subtitle=f"Output Root: {output_dir.resolve()}")
         cases = discover_previous_cases(output_dir)
         if not cases:
             print_status("warn", f"No case folders found in {output_dir.resolve()}.")
             print_status("info", "Run a forensic analysis first to create an organized case folder.")
             return
 
-        print(f"  Output Root: {output_dir.resolve()}\n")
+        rows: list[list[str]] = []
         for idx, item in enumerate(cases, start=1):
-            print(
-                f"  [{idx}] {item['case_name']}\n"
-                f"      Folder   : {item['folder_name']}\n"
-                f"      Created  : {item['created_at']} | Evidence: {item['evidence_filename']}\n"
-                f"      Mode     : {item['analysis_mode']} | Reports: {item['availability']}"
+            mode_short = item["analysis_mode"]
+            mode_styled = (
+                f"{UI.PURPLE}{mode_short}{UI.RESET}"
+                if "AI" in mode_short
+                else f"{UI.CYAN}{mode_short}{UI.RESET}"
+            )
+            rows.append(
+                [
+                    f"{UI.GREEN}{idx}{UI.RESET}",
+                    f"{UI.WHITE}{item['case_name']}{UI.RESET}",
+                    item["created_at"],
+                    item["evidence_filename"],
+                    mode_styled,
+                    f"{UI.GREEN}{item['availability']}{UI.RESET}",
+                ]
             )
 
-        print("\n  [B] Back / Return")
+        print_table(
+            f"SAVED CASE ARCHIVE ({len(cases)} CASES)",
+            ["#", "Case Name", "Created", "Evidence", "Mode", "Artifacts"],
+            rows,
+            alignments=["right", "left", "left", "left", "left", "left"],
+            border_color=UI.BLUE,
+        )
+
+        print(f"  {UI.YELLOW}{UI.BOLD}[B]{UI.RESET} Back / Return")
         raw = input(
             f"\n{UI.GREEN}{UI.BOLD}Select case number (1-{len(cases)}) or B to return: {UI.RESET}"
         ).strip()
@@ -2112,9 +2549,10 @@ def format_report_text(
     return "\n".join(lines) + "\n"
 
 
-def _format_ai_analysis_for_terminal(ai_text: str, term_width: int) -> list[str]:
-    """Format AI text with clean headings, wrapped bullet points, and readable spacing."""
-    wrap_width = max(48, min(84, term_width - 4))
+def _format_ai_analysis_for_terminal(ai_text: str, wrap_width: int) -> list[str]:
+    """Format AI text with clean purple headings, wrapped bullets, and readable spacing."""
+    box = get_box_chars()
+    safe_width = max(40, wrap_width)
     formatted: list[str] = []
 
     for raw_line in ai_text.splitlines():
@@ -2126,25 +2564,25 @@ def _format_ai_analysis_for_terminal(ai_text: str, term_width: int) -> list[str]
         if re.match(r"^[1-4]\.\s+\S+", cleaned):
             if formatted:
                 formatted.append("")
-            formatted.append(f"  {UI.CYAN}{UI.BOLD}{cleaned}{UI.RESET}")
+            formatted.append(f"{UI.PURPLE}{UI.BOLD}{cleaned}{UI.RESET}")
             continue
 
         if cleaned.startswith(("- ", "* ", "• ")):
             bullet_body = cleaned[2:].strip()
             wrapped = textwrap.fill(
                 bullet_body,
-                width=wrap_width,
-                initial_indent="    - ",
-                subsequent_indent="      ",
+                width=safe_width,
+                initial_indent=f"  {box['bullet']} ",
+                subsequent_indent="    ",
             )
             formatted.extend(wrapped.splitlines())
             continue
 
         wrapped = textwrap.fill(
             cleaned,
-            width=wrap_width,
-            initial_indent="  ",
-            subsequent_indent="  ",
+            width=safe_width,
+            initial_indent="",
+            subsequent_indent="",
         )
         formatted.extend(wrapped.splitlines())
 
@@ -2168,82 +2606,210 @@ def print_terminal_summary(
     report_output_path: Path,
     case_summary_path: Path,
 ) -> None:
-    """Display concise, beginner-friendly forensic analysis findings in the terminal."""
-    term_width = get_terminal_width()
-    wrap_width = max(48, min(84, term_width - 4))
-    print_section(f"FORENSIC ANALYSIS SUMMARY — {case_name} ({dataset_category})")
+    """Display a polished, multi-panel forensic analysis dashboard in the terminal."""
+    box = get_box_chars()
+    total_w = dashboard_width()
+    print_section(
+        f"FORENSIC ANALYSIS DASHBOARD — {case_name}",
+        subtitle=f"Classification: {dataset_category}",
+    )
 
-    print(f"\n{UI.CYAN}{UI.BOLD}[1] Evidence File Integrity (SHA-256 Read-Only Check){UI.RESET}")
-    print(f"  - File Name   : {integrity['file_name']}")
-    print(f"  - File Size   : {integrity['file_size_human']} ({integrity['file_size_bytes']} bytes)")
-    print(f"  - SHA-256     : {UI.GREEN}{integrity['sha256']}{UI.RESET}")
+    # [1] Evidence File Integrity
     preserved_ok = integrity["sha256"] == post_sha256
-    preserved_color = UI.GREEN if preserved_ok else UI.RED
-    preserved_msg = "YES (original file untouched)" if preserved_ok else "NO (hash changed!)"
-    print(f"  - Preserved   : {preserved_color}{preserved_msg}{UI.RESET}")
+    preserved_badge = (
+        f"{UI.GREEN}{UI.BOLD}VERIFIED UNMODIFIED (Hashes Match){UI.RESET}"
+        if preserved_ok
+        else f"{UI.RED}{UI.BOLD}WARNING: HASH MISMATCH!{UI.RESET}"
+    )
+    print_kv_panel(
+        "[1] EVIDENCE FILE INTEGRITY (SHA-256 READ-ONLY)",
+        [
+            ("File Name", f"{UI.WHITE}{integrity['file_name']}{UI.RESET}"),
+            ("File Size", f"{integrity['file_size_human']} ({integrity['file_size_bytes']} bytes)"),
+            ("Pre-Run SHA-256", f"{UI.GREEN}{integrity['sha256']}{UI.RESET}"),
+            ("Post-Run SHA-256", f"{UI.GREEN if preserved_ok else UI.RED}{post_sha256}{UI.RESET}"),
+            ("Integrity Status", preserved_badge),
+        ],
+        border_color=UI.GREEN if preserved_ok else UI.RED,
+        title_color=UI.CYAN,
+        label_width=19,
+    )
+    print()
 
-    print(f"\n{UI.CYAN}{UI.BOLD}[2] Log Analysis Summary{UI.RESET}")
-    print(f"  - Records Parsed : {stats['total_records']}")
-    print(f"  - Time Window    : {stats['first_timestamp']}  -->  {stats['last_timestamp']}")
-    print(f"  - Unique Users   : {stats['unique_users']} | Unique IPs: {stats['unique_ips']}")
-    print("  - Event Breakdown:")
+    # [2] Log Analysis & Extracted Strings Summary
+    print_kv_panel(
+        "[2] LOG PARSING & EXTRACTED ENTITIES SUMMARY",
+        [
+            ("Records Parsed", f"{UI.WHITE}{stats['total_records']}{UI.RESET} (Timestamps: {stats['timestamps_found']})"),
+            ("Time Window", f"{stats['first_timestamp']}  {box['arrow']}  {stats['last_timestamp']}"),
+            ("Unique Entities", f"Usernames: {UI.CYAN}{stats['unique_users']}{UI.RESET}  |  Source IPs: {UI.CYAN}{stats['unique_ips']}{UI.RESET}"),
+            ("Failed / Invalid", f"{UI.YELLOW}{stats['failed_events']}{UI.RESET}"),
+        ],
+        border_color=UI.BLUE,
+        title_color=UI.CYAN,
+        label_width=19,
+    )
+
     total_recs = max(1, stats["total_records"])
+    event_rows: list[list[str]] = []
     for event_name, count in stats["event_counts"].items():
         pct = (count / total_recs) * 100
-        print(f"      * {event_name:<20}: {count:<5} ({pct:.1f}%)")
+        bar_len = 14
+        filled = max(1 if count > 0 else 0, min(bar_len, int(round((pct / 100.0) * bar_len))))
+        bar_color = UI.YELLOW if event_name in FAILED_EVENT_TYPES else UI.CYAN
+        bar_str = f"{bar_color}{box['fill'] * filled}{UI.GREY}{box['empty'] * (bar_len - filled)}{UI.RESET}"
+        evt_styled = f"{UI.YELLOW}{event_name}{UI.RESET}" if event_name in FAILED_EVENT_TYPES else event_name
+        event_rows.append([evt_styled, str(count), f"{pct:.1f}%", bar_str])
 
-    print(f"\n{UI.CYAN}{UI.BOLD}[3] AI/ML Anomaly Detection (Scikit-learn Isolation Forest){UI.RESET}")
-    print(f"  - Contamination  : {contamination} (flags ~{contamination * 100:.0f}% rarest patterns)")
-    print(f"  - Normal Records : {UI.GREEN}{stats['normal_count']}{UI.RESET} (match baseline activity)")
-    print(f"  - Anomaly Records: {UI.YELLOW}{stats['anomaly_count']}{UI.RESET} (statistical outliers to review)")
-    if ml_warning:
-        print_status("warn", ml_warning)
+    if event_rows:
+        print()
+        print_table(
+            "EVENT CATEGORY BREAKDOWN",
+            ["Event Category", "Count", "Share", "Distribution"],
+            event_rows,
+            alignments=["left", "right", "right", "left"],
+            border_color=UI.BLUE,
+        )
 
-    print(f"\n  {UI.YELLOW}{UI.BOLD}[Beginner Forensic Note]{UI.RESET}")
-    note_clean = " ".join(line.strip() for line in FORENSIC_DISCLAIMER.splitlines() if line.strip())
-    for wrapped_line in textwrap.fill(
-        note_clean,
-        width=wrap_width,
-        initial_indent="    ",
-        subsequent_indent="    ",
-    ).splitlines():
-        print(f"{UI.GREY}{wrapped_line}{UI.RESET}")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}[4] Top Flagged Anomalies (Lowest Score = Strongest Outlier){UI.RESET}")
-    if anomalies_df.empty:
-        print("  - No anomalies flagged under current settings.")
-    else:
-        for _, row in anomalies_df.head(10).iterrows():
-            print(
-                f"  - #{row['record_id']:<4} | Score: {row['anomaly_score']:>7.4f} | "
-                f"IP: {row['ip_address']:<15} | User: {row['username']:<12} | "
-                f"Event: {row['event_type']}"
+    top_users = list(stats.get("top_users", {}).items())[:5]
+    top_ips = list(stats.get("top_ips", {}).items())[:5]
+    if top_users or top_ips:
+        entity_rows: list[list[str]] = []
+        for idx in range(max(len(top_users), len(top_ips))):
+            u_name, u_cnt = top_users[idx] if idx < len(top_users) else ("-", 0)
+            i_addr, i_cnt = top_ips[idx] if idx < len(top_ips) else ("-", 0)
+            entity_rows.append(
+                [
+                    str(idx + 1),
+                    f"{UI.WHITE}{u_name}{UI.RESET}" if u_name != "-" else "-",
+                    str(u_cnt) if u_name != "-" else "-",
+                    f"{UI.CYAN}{i_addr}{UI.RESET}" if i_addr != "-" else "-",
+                    str(i_cnt) if i_addr != "-" else "-",
+                ]
             )
+        print()
+        print_table(
+            "EXTRACTED STRINGS: TOP USERNAMES & SOURCE IPs",
+            ["#", "Extracted Username", "Hits", "Extracted IPv4", "Hits"],
+            entity_rows,
+            alignments=["right", "left", "right", "left", "right"],
+            border_color=UI.BLUE,
+        )
 
-    status_color = UI.GREEN if ai_status.startswith("COMPLETED") else UI.YELLOW
-    print(f"\n{UI.CYAN}{UI.BOLD}[5] Google Gemini AI Forensic Interpretation {status_color}[{ai_status}]{UI.RESET}")
-    for line in _format_ai_analysis_for_terminal(ai_analysis, term_width):
-        print(line)
+    # [3] Machine Learning Evaluation
+    print()
+    ml_items = [
+        ("Algorithm", "Scikit-learn IsolationForest (n_estimators=100, random_state=42)"),
+        ("Contamination", f"{contamination} (flags ~{contamination * 100:.0f}% rarest patterns)"),
+        ("Normal Records", f"{UI.GREEN}{stats['normal_count']}{UI.RESET} (match baseline activity)"),
+        ("Anomaly Records", f"{UI.YELLOW}{stats['anomaly_count']}{UI.RESET} (statistical outliers to review)"),
+    ]
+    if ml_warning:
+        ml_items.append(("ML Warning", f"{UI.YELLOW}{ml_warning}{UI.RESET}"))
+    print_kv_panel(
+        "[3] ML EVALUATION (SCIKIT-LEARN ISOLATION FOREST)",
+        ml_items,
+        border_color=UI.BLUE,
+        title_color=UI.CYAN,
+        label_width=19,
+    )
 
-    print(f"\n{UI.CYAN}{UI.BOLD}[6] Case Output Files Written{UI.RESET}")
-    print(f"  - Case Directory : {UI.CYAN}{case_dir}{UI.RESET}")
-    print(f"  - Evidence Hash  : {UI.GREEN}{evidence_hash_path}{UI.RESET}")
-    print(f"  - CSV Findings   : {UI.GREEN}{csv_output_path}{UI.RESET}")
-    print(f"  - TXT Report     : {UI.GREEN}{report_output_path}{UI.RESET}")
-    print(f"  - Case Summary   : {UI.GREEN}{case_summary_path}{UI.RESET}")
-    print(f"{UI.BLUE}{'-' * min(76, term_width)}{UI.RESET}\n")
+    note_clean = " ".join(line.strip() for line in FORENSIC_DISCLAIMER.splitlines() if line.strip())
+    note_lines = [f"{UI.YELLOW}{line}{UI.RESET}" for line in wrap_plain_lines(note_clean, total_w - 4)]
+    print()
+    print_panel("FORENSIC CAUTION NOTE", note_lines, border_color=UI.YELLOW, title_color=UI.YELLOW)
+
+    # [4] Suspicious Findings — Top Flagged Anomalies
+    print()
+    if anomalies_df.empty:
+        print_panel(
+            "[4] SUSPICIOUS FINDINGS — TOP FLAGGED ANOMALIES",
+            [f"{UI.GREEN}No statistical anomalies were flagged under current settings.{UI.RESET}"],
+            border_color=UI.BLUE,
+            title_color=UI.CYAN,
+        )
+    else:
+        anom_rows: list[list[str]] = []
+        for _, row in anomalies_df.head(10).iterrows():
+            evt = str(row["event_type"])
+            evt_col = UI.RED if evt in ("INVALID_USER", "BREAKIN_ATTEMPT") else (UI.YELLOW if evt in FAILED_EVENT_TYPES else UI.WHITE)
+            anom_rows.append(
+                [
+                    f"#{row['record_id']}",
+                    f"{UI.YELLOW}{row['anomaly_score']:>7.4f}{UI.RESET}",
+                    f"{UI.CYAN}{row['ip_address']}{UI.RESET}",
+                    str(row["username"]),
+                    f"{evt_col}{evt}{UI.RESET}",
+                    truncate_plain(str(row["raw_message"]), 28),
+                ]
+            )
+        print_table(
+            "[4] SUSPICIOUS FINDINGS — TOP FLAGGED ANOMALIES (LOWEST SCORE FIRST)",
+            ["ID", "Score", "IP Address", "Username", "Event Type", "Excerpt"],
+            anom_rows,
+            alignments=["right", "right", "left", "left", "left", "left"],
+            border_color=UI.YELLOW,
+            title_color=UI.CYAN,
+        )
+
+    # [5] Google Gemini AI Forensic Interpretation
+    print()
+    if ai_status.startswith("COMPLETED"):
+        badge_col = UI.GREEN
+    elif ai_status.startswith("SKIPPED"):
+        badge_col = UI.YELLOW
+    else:
+        badge_col = UI.RED
+    ai_lines = [
+        f"{UI.PURPLE}AI Engine Status :{UI.RESET} {badge_col}{UI.BOLD}{ai_status}{UI.RESET}",
+        "---",
+        *_format_ai_analysis_for_terminal(ai_analysis, total_w - 6),
+    ]
+    print_panel(
+        "[5] GOOGLE GEMINI AI FORENSIC INTERPRETATION",
+        ai_lines,
+        border_color=UI.PURPLE,
+        title_color=UI.PURPLE,
+    )
+
+    # [6] Case Output Files Written
+    print()
+    print_kv_panel(
+        "[6] GENERATED FORENSIC REPORT & CASE ARTIFACTS",
+        [
+            ("Case Directory", f"{UI.CYAN}{case_dir}{UI.RESET}"),
+            ("Evidence Hash", f"{UI.GREEN}{evidence_hash_path}{UI.RESET}"),
+            ("CSV Findings", f"{UI.GREEN}{csv_output_path}{UI.RESET}"),
+            ("TXT Report", f"{UI.GREEN}{report_output_path}{UI.RESET}"),
+            ("Case Summary", f"{UI.GREEN}{case_summary_path}{UI.RESET}"),
+        ],
+        border_color=UI.GREEN,
+        title_color=UI.GREEN,
+        label_width=17,
+    )
+    print()
 
 
 # ---------------------------------------------------------------------------
 # Core Analysis Pipeline (Shared by CLI & Interactive Menu)
 # ---------------------------------------------------------------------------
 
-def print_progress_bar(percent: int, label: str) -> None:
-    """Display a cross-platform ASCII progress bar for analysis stages."""
-    width = 20
+def print_progress_bar(percent: int, label: str, stage_color: str | None = None) -> None:
+    """Display a cross-platform progress bar for forensic analysis stages."""
+    box = get_box_chars()
+    width = 22
     filled = max(0, min(width, int(round((percent / 100.0) * width))))
-    bar = "#" * filled + "-" * (width - filled)
-    print(f"{UI.CYAN}[{bar}] {percent:>3}%{UI.RESET}  {label}")
+    if stage_color is None:
+        if percent >= 100:
+            stage_color = UI.GREEN
+        elif percent >= 80 and "Gemini" in label:
+            stage_color = UI.PURPLE
+        elif percent >= 60:
+            stage_color = UI.BLUE
+        else:
+            stage_color = UI.CYAN
+    bar = f"{stage_color}{box['fill'] * filled}{UI.GREY}{box['empty'] * (width - filled)}{UI.RESET}"
+    print(f"  {stage_color}{UI.BOLD}[{percent:>3}%]{UI.RESET} [{bar}] {label}")
 
 
 def open_output_folder(output_dir: Path) -> None:
@@ -2321,11 +2887,25 @@ def execute_forensic_pipeline(
         encoding="utf-8",
     )
 
-    print_section("CASE CREATED SUCCESSFULLY")
-    print(f"  Case Name        : {UI.CYAN}{UI.BOLD}{resolved_case_name}{UI.RESET}")
-    print(f"  Evidence         : {integrity['file_name']} ({integrity['file_size_human']})")
-    print(f"  Output Directory : {UI.GREEN}{case_dir}{UI.RESET}")
-    print(f"  Analysis Mode    : {analysis_mode_label}\n")
+    print()
+    print_kv_panel(
+        "CASE CREATED SUCCESSFULLY",
+        [
+            ("Case Name", f"{UI.CYAN}{UI.BOLD}{resolved_case_name}{UI.RESET}"),
+            ("Evidence", f"{integrity['file_name']} ({integrity['file_size_human']})"),
+            ("Output Directory", f"{UI.GREEN}{case_dir}{UI.RESET}"),
+            (
+                "Analysis Mode",
+                f"{UI.PURPLE}{analysis_mode_label}{UI.RESET}"
+                if "AI" in analysis_mode_label
+                else f"{UI.CYAN}{analysis_mode_label}{UI.RESET}",
+            ),
+        ],
+        border_color=UI.GREEN,
+        title_color=UI.GREEN,
+        label_width=18,
+    )
+    print()
 
     print_progress_bar(40, "Parsing log entries and extracting timestamps, users, IPs, events...")
     parsed_df = load_and_parse_logs(input_path)
@@ -2491,14 +3071,18 @@ def list_available_datasets() -> list[Path]:
 
 
 def print_exit_screen() -> None:
-    """Display a clean exit screen."""
-    width = min(64, get_terminal_width() - 2)
-    line = "-" * width
-    print(f"\n{UI.BLUE}{line}{UI.RESET}")
-    print(f"{UI.CYAN}{UI.BOLD}  Session Closed — {APP_NAME} v{TOOL_VERSION}{UI.RESET}")
-    print(f"{UI.GREY}  Original evidence files remained read-only and unmodified.{UI.RESET}")
-    print(f"{UI.GREY}  Saved reports are stored in: ./output/{UI.RESET}")
-    print(f"{UI.BLUE}{line}{UI.RESET}\n")
+    """Display a clean boxed exit screen."""
+    print()
+    print_panel(
+        f"SESSION CLOSED — {APP_NAME} v{TOOL_VERSION}",
+        [
+            f"{UI.GREEN}Original evidence files remained strictly read-only and unmodified.{UI.RESET}",
+            f"{UI.CYAN}Saved investigation cases are stored in:{UI.RESET} ./output/",
+        ],
+        border_color=UI.BLUE,
+        title_color=UI.CYAN,
+    )
+    print()
 
 
 def refresh_state_api_status(state: WizardState, run_check: bool = True) -> None:
@@ -2512,61 +3096,72 @@ def refresh_state_api_status(state: WizardState, run_check: bool = True) -> None
         return
 
     if run_check:
-        print_status("info", f"Checking Gemini API key ({mask_api_key(key)}) via {source}...")
+        print_status("ai", f"Checking Gemini API key ({mask_api_key(key)}) via {source}...")
         conn_state, conn_msg = test_gemini_connection(key, model_name=DEFAULT_GEMINI_MODEL)
         state.gemini_status = conn_state
         state.gemini_detail = conn_msg
 
 
 def show_help_guide() -> None:
-    """Display a beginner-friendly Help & Usage screen inside the interactive CLI."""
+    """Display a polished Help & Beginner Guide inside the interactive CLI."""
     print_section(f"HELP & BEGINNER GUIDE — {APP_NAME} v{TOOL_VERSION}")
 
-    print(f"\n{UI.CYAN}{UI.BOLD}1. What Does K-FORENSIC AI Do?{UI.RESET}")
-    print("  - Verifies evidence integrity with SHA-256 without changing original files.")
-    print("  - Parses CSV, TXT, and LOG files (timestamps, usernames, IPs, events).")
-    print("  - Uses Scikit-learn Isolation Forest to flag unusual statistical outliers.")
-    print("  - Optionally uses Google Gemini AI to explain findings in plain English.")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}2. Key Forensic Terms (Beginner Friendly){UI.RESET}")
-    print("  - SHA-256          : A unique digital fingerprint proving evidence stayed untouched.")
-    print("  - Isolation Forest : ML algorithm that spots rare records (anomalies).")
-    print("                       Note: An anomaly is a lead to check, NOT proof of hacking.")
-    print("  - Contamination    : Expected outlier share (default 0.05 = ~5% rarest rows).")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}3. Case-Based Output Structure (./output/){UI.RESET}")
-    print("  Each run creates its own unique folder so old reports are never overwritten:")
-    print("    output/<CaseName>_YYYYMMDD_HHMMSS/")
-    print("      |-- evidence/evidence_hash.txt     (Pre & post SHA-256 proof)")
-    print("      |-- analysis/anomaly_results.csv   (Every row + score + Normal/Anomaly)")
-    print("      |-- reports/forensic_report.txt    (Complete printable report)")
-    print("      `-- case_summary.json              (Structured case metadata)")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}4. Guided 9-Step Wizard Controls{UI.RESET}")
-    print("  - [1..9] Pick numbered options   | [B] Go Back one step   | [0] Cancel/Exit")
-    print("  - [H]    Open this Help guide    | Previous Cases lets you inspect past runs.")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}5. Quick Direct CLI Commands{UI.RESET}")
-    print("  - Interactive wizard   : python main.py")
-    print("  - Analyze sample CSV   : python main.py -i dataset/sample_auth_logs.csv")
-    print("  - Real dataset + case  : python main.py -i dataset/OpenSSH_2k.log --case-name \"SSH Audit\"")
-    print("  - Offline Local ML     : python main.py -i dataset/OpenSSH_2k.log --skip-ai")
-    print("  - Previous cases list  : python main.py --previous-reports")
-    print("  - SHA-256 check only   : python main.py --hash dataset/OpenSSH_2k.log")
-
-    print(f"\n{UI.CYAN}{UI.BOLD}6. Quick Troubleshooting{UI.RESET}")
-    print("  - Gemini slow/busy     : Press Ctrl+C if stuck; app auto-switches working models.")
-    print("  - API key setup        : Stored safely in local .env (never printed in reports).")
-    print("  - Windows venv blocked : Run 'Set-ExecutionPolicy -Scope Process Bypass' first.")
+    print_panel(
+        "1. CORE CAPABILITIES",
+        [
+            f"  {UI.GREEN}•{UI.RESET} Verifies evidence integrity with SHA-256 without modifying source files.",
+            f"  {UI.GREEN}•{UI.RESET} Parses CSV, TXT, and LOG files (timestamps, usernames, IPs, events).",
+            f"  {UI.CYAN}•{UI.RESET} Uses Scikit-learn Isolation Forest to flag unusual statistical outliers.",
+            f"  {UI.PURPLE}•{UI.RESET} Optionally uses Google Gemini AI to explain findings in plain English.",
+        ],
+        border_color=UI.BLUE,
+    )
+    print()
+    print_kv_panel(
+        "2. KEY FORENSIC CONCEPTS",
+        [
+            ("SHA-256", "Unique cryptographic fingerprint proving evidence stayed untouched."),
+            ("Isolation Forest", "ML model spotting rare statistical outliers (lead, NOT proof of compromise)."),
+            ("Contamination", "Expected outlier share (default 0.05 flags ~5% rarest entries)."),
+        ],
+        border_color=UI.BLUE,
+        label_width=18,
+    )
+    print()
+    print_panel(
+        "3. CASE-BASED OUTPUT STRUCTURE (./output/)",
+        [
+            f"  {UI.CYAN}output/<CaseName>_YYYYMMDD_HHMMSS/{UI.RESET}",
+            f"    {UI.GREEN}├── evidence/evidence_hash.txt{UI.RESET}     (Pre & post SHA-256 proof)",
+            f"    {UI.GREEN}├── analysis/anomaly_results.csv{UI.RESET}   (All rows + score + Normal/Anomaly)",
+            f"    {UI.GREEN}├── reports/forensic_report.txt{UI.RESET}    (Complete printable forensic report)",
+            f"    {UI.GREEN}└── case_summary.json{UI.RESET}              (Structured case metadata)",
+        ],
+        border_color=UI.BLUE,
+    )
+    print()
+    print_table(
+        "4. QUICK CLI REFERENCE & CONTROLS",
+        ["Action / Mode", "Command or Shortcut"],
+        [
+            ["Guided 9-step wizard", "python main.py"],
+            ["Analyze sample CSV", "python main.py -i dataset/sample_auth_logs.csv"],
+            ["Real dataset + case", "python main.py -i dataset/OpenSSH_2k.log --case-name \"SSH Audit\""],
+            ["Offline Local ML only", "python main.py -i dataset/OpenSSH_2k.log --skip-ai"],
+            ["Previous cases browser", "python main.py --previous-reports"],
+            ["SHA-256 check only", "python main.py --hash dataset/OpenSSH_2k.log"],
+            ["Wizard navigation", "[1..9] Select | [B] Back | [H] Help | [0] Cancel/Exit"],
+        ],
+        border_color=UI.CYAN,
+    )
     input(f"\n{UI.GREY}Press Enter to return...{UI.RESET}")
 
 
 def wizard_step_1_ai_config(state: WizardState) -> int:
     """
-    STEP 1 OF 9: AI CONFIGURATION.
+    STEP 1 OF 9: AI CONFIGURATION & MAIN COMMAND CENTER.
     Returns next step number (2) or 0 to cancel/exit.
     """
-    print_section("STEP 1 OF 9: AI CONFIGURATION")
     cfg = load_config()
     refresh_state_api_status(state, run_check=(state.gemini_status == "NOT_CONFIGURED" or state.api_key is None))
 
@@ -2574,10 +3169,27 @@ def wizard_step_1_ai_config(state: WizardState) -> int:
         key, source = get_configured_api_key()
         state.api_key = key
         state.key_source = source
+        if key and (state.gemini_status == "ACTIVE" or cfg.get("ai_mode") == "ai_ml"):
+            active_mode = "ai_ml"
+        else:
+            active_mode = state.analysis_mode
+
+        print()
+        print_system_status_panel(
+            gemini_status=state.gemini_status if key else "NOT_CONFIGURED",
+            active_model=DEFAULT_GEMINI_MODEL,
+            analysis_mode=active_mode,
+            contamination=state.contamination,
+            has_key=bool(key),
+        )
+        print_section(
+            "STEP 1 OF 9: AI CONFIGURATION & COMMAND CENTER",
+            subtitle="Configure AI mode or jump to saved cases and documentation",
+            step_progress=(1, 9),
+        )
 
         if key:
-            print_status("ok", f"Gemini API Key : Configured ({mask_api_key(key)})")
-            print_status("info", f"Key Source     : {source}")
+            print_status("ai", f"Gemini API Key : Configured ({mask_api_key(key)})  |  Source: {source}")
             if state.gemini_status == "ACTIVE":
                 print_status("ok", state.gemini_detail)
             elif state.gemini_status == "INVALID":
@@ -2585,15 +3197,33 @@ def wizard_step_1_ai_config(state: WizardState) -> int:
             else:
                 print_status("warn", state.gemini_detail)
 
-            print(
-                "\n  [1] Continue with current configuration\n"
-                "  [2] Update / Replace Gemini API Key\n"
-                "  [3] Remove Saved Key and Use Local ML Only\n"
-                "  [4] View Previous Cases & Reports\n"
-                "  [H] Help and Beginner Guide\n"
-                "  [0] Cancel / Exit"
+            print()
+            left_col = [
+                f"{UI.GREEN}{UI.BOLD}[1]{UI.RESET} {UI.WHITE}Continue Investigation{UI.RESET}",
+                f"    {UI.GREY}Start workflow with current config{UI.RESET}",
+                f"{UI.PURPLE}{UI.BOLD}[2]{UI.RESET} {UI.WHITE}Update / Replace Gemini Key{UI.RESET}",
+                f"    {UI.GREY}Validate & save new key to .env{UI.RESET}",
+                f"{UI.YELLOW}{UI.BOLD}[3]{UI.RESET} {UI.WHITE}Remove Key (Local ML Only){UI.RESET}",
+                f"    {UI.GREY}Clear saved key & work offline{UI.RESET}",
+            ]
+            right_col = [
+                f"{UI.CYAN}{UI.BOLD}[4]{UI.RESET} {UI.WHITE}View Previous Cases & Reports{UI.RESET}",
+                f"    {UI.GREY}Inspect saved ./output/ archive{UI.RESET}",
+                f"{UI.CYAN}{UI.BOLD}[H]{UI.RESET} {UI.WHITE}Help & Beginner Guide{UI.RESET}",
+                f"    {UI.GREY}Forensic terms, CLI & shortcuts{UI.RESET}",
+                f"{UI.RED}{UI.BOLD}[0]{UI.RESET} {UI.WHITE}Cancel / Exit Session{UI.RESET}",
+                f"    {UI.GREY}Close K-FORENSIC AI safely{UI.RESET}",
+            ]
+            print_two_column_panel(
+                "MAIN MENU",
+                "WORKFLOW & AI ACTIONS",
+                left_col,
+                "CASES, HELP & SESSION",
+                right_col,
+                border_color=UI.BLUE,
             )
-            choice = input(f"\n{UI.GREEN}{UI.BOLD}step 1 > {UI.RESET}").strip()
+
+            choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 1] > {UI.RESET}").strip()
 
             if choice in ("", "1"):
                 if state.gemini_status == "ACTIVE" or cfg.get("ai_mode") == "ai_ml":
@@ -2638,14 +3268,31 @@ def wizard_step_1_ai_config(state: WizardState) -> int:
         else:
             print_status("warn", "No Gemini API key is configured yet.")
 
-        print(
-            "\n  [1] Enter Gemini API Key\n"
-            "  [2] Continue Without AI\n"
-            "  [3] View Previous Cases & Reports\n"
-            "  [H] Help and Beginner Guide\n"
-            "  [0] Cancel / Exit"
+        print()
+        left_col = [
+            f"{UI.PURPLE}{UI.BOLD}[1]{UI.RESET} {UI.WHITE}Enter Gemini API Key{UI.RESET}",
+            f"    {UI.GREY}Enable AI-assisted interpretation{UI.RESET}",
+            f"{UI.GREEN}{UI.BOLD}[2]{UI.RESET} {UI.WHITE}Continue Without AI{UI.RESET}",
+            f"    {UI.GREY}Run offline Local ML Only mode{UI.RESET}",
+        ]
+        right_col = [
+            f"{UI.CYAN}{UI.BOLD}[3]{UI.RESET} {UI.WHITE}View Previous Cases & Reports{UI.RESET}",
+            f"    {UI.GREY}Inspect saved ./output/ archive{UI.RESET}",
+            f"{UI.CYAN}{UI.BOLD}[H]{UI.RESET} {UI.WHITE}Help & Beginner Guide{UI.RESET}",
+            f"    {UI.GREY}Forensic terms, CLI & shortcuts{UI.RESET}",
+            f"{UI.RED}{UI.BOLD}[0]{UI.RESET} {UI.WHITE}Cancel / Exit Session{UI.RESET}",
+            f"    {UI.GREY}Close K-FORENSIC AI safely{UI.RESET}",
+        ]
+        print_two_column_panel(
+            "MAIN MENU",
+            "WORKFLOW & AI ACTIONS",
+            left_col,
+            "CASES, HELP & SESSION",
+            right_col,
+            border_color=UI.BLUE,
         )
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 1 > {UI.RESET}").strip()
+
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 1] > {UI.RESET}").strip()
         if choice == "1":
             if prompt_and_save_api_key():
                 refresh_state_api_status(state, run_check=False)
@@ -2675,18 +3322,38 @@ def wizard_step_2_analysis_mode(state: WizardState) -> int:
     STEP 2 OF 9: SELECT ANALYSIS MODE.
     Returns next step (3), previous step (1), or 0 to cancel.
     """
-    print_section("STEP 2 OF 9: SELECT ANALYSIS MODE")
-    current_label = "AI + ML Analysis" if state.analysis_mode == "ai_ml" else "Local ML Only"
-    print_status("info", f"Current selection: {current_label}")
-    print(
-        "\n  [1] AI + ML Analysis (Isolation Forest + Google Gemini interpretation)\n"
-        "  [2] Local ML Only    (Offline Scikit-learn Isolation Forest only)\n"
-        "  [B] Back to Step 1\n"
-        "  [0] Cancel"
+    print_section(
+        "STEP 2 OF 9: SELECT ANALYSIS MODE",
+        subtitle="Choose between AI-assisted triage or 100% offline local ML",
+        step_progress=(2, 9),
     )
+    current_label = "AI + ML Analysis" if state.analysis_mode == "ai_ml" else "Local ML Only"
+    print_status("ai" if state.analysis_mode == "ai_ml" else "info", f"Current selection: {current_label}")
+    print()
+
+    print_table(
+        "ANALYSIS MODES",
+        ["Option", "Mode", "Pipeline Components", "Network"],
+        [
+            [
+                f"{UI.PURPLE}{UI.BOLD}[1]{UI.RESET}",
+                f"{UI.PURPLE}AI + ML Analysis{UI.RESET}",
+                "SHA-256 + Parser + Isolation Forest + Gemini AI",
+                "Online (API)",
+            ],
+            [
+                f"{UI.GREEN}{UI.BOLD}[2]{UI.RESET}",
+                f"{UI.CYAN}Local ML Only{UI.RESET}",
+                "SHA-256 + Parser + Scikit-learn Isolation Forest",
+                "100% Offline",
+            ],
+        ],
+        border_color=UI.BLUE,
+    )
+    print(f"  {UI.YELLOW}[B]{UI.RESET} Back to Step 1   |   {UI.RED}[0]{UI.RESET} Cancel")
 
     while True:
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 2 > {UI.RESET}").strip()
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 2] > {UI.RESET}").strip()
         if choice == "1":
             if not state.api_key or state.gemini_status == "INVALID":
                 print_status(
@@ -2694,9 +3361,16 @@ def wizard_step_2_analysis_mode(state: WizardState) -> int:
                     "AI + ML Analysis requires a valid Gemini API key "
                     f"(current status: {state.gemini_status}).",
                 )
-                print("  [1] Enter / Update Gemini API Key now")
-                print("  [2] Continue with Local ML Only instead")
-                print("  [B] Back")
+                print_panel(
+                    "GEMINI API KEY REQUIRED",
+                    [
+                        f"  {UI.PURPLE}[1]{UI.RESET} Enter / Update Gemini API Key now",
+                        f"  {UI.GREEN}[2]{UI.RESET} Continue with Local ML Only instead",
+                        f"  {UI.YELLOW}[B]{UI.RESET} Back",
+                    ],
+                    border_color=UI.PURPLE,
+                    title_color=UI.PURPLE,
+                )
                 sub = input(f"{UI.GREEN}{UI.BOLD}choose > {UI.RESET}").strip()
                 if sub == "1":
                     if prompt_and_save_api_key():
@@ -2731,24 +3405,44 @@ def wizard_step_3_evidence_source(state: WizardState) -> int:
     STEP 3 OF 9: SELECT EVIDENCE SOURCE.
     Returns next step (4), previous step (2), or 0 to cancel.
     """
-    print_section("STEP 3 OF 9: SELECT EVIDENCE SOURCE")
-    print_status("info", "Select a dataset from ./dataset/ or enter any custom CSV/TXT/LOG path.")
-    print_status("info", "Original evidence files are opened strictly read-only and never modified.")
+    print_section(
+        "STEP 3 OF 9: SELECT EVIDENCE SOURCE",
+        subtitle="Original files are opened strictly read-only and never modified",
+        step_progress=(3, 9),
+    )
 
     datasets = list_available_datasets()
-    print(f"\n{UI.CYAN}Available datasets in ./dataset/:{UI.RESET}")
     if datasets:
+        ds_rows: list[list[str]] = []
         for idx, path in enumerate(datasets, start=1):
             size_str = format_file_size(path.stat().st_size)
             category = classify_dataset_source(path, "auto")
-            print(f"  [{idx}] {path.name:<26} | {size_str:>10} | {category}")
+            cat_styled = (
+                f"{UI.YELLOW}{category}{UI.RESET}"
+                if "SAMPLE" in category
+                else f"{UI.GREEN}{category}{UI.RESET}"
+            )
+            ds_rows.append([f"{UI.GREEN}[{idx}]{UI.RESET}", f"{UI.WHITE}{path.name}{UI.RESET}", size_str, cat_styled])
+        print_table(
+            "AVAILABLE DATASETS IN ./dataset/",
+            ["#", "Dataset File", "Size", "Classification"],
+            ds_rows,
+            alignments=["right", "left", "right", "left"],
+            border_color=UI.BLUE,
+        )
     else:
-        print("  (No .csv/.txt/.log files currently found in ./dataset/)")
+        print_panel(
+            "AVAILABLE DATASETS IN ./dataset/",
+            [f"{UI.YELLOW}No .csv/.txt/.log files currently found in ./dataset/{UI.RESET}"],
+            border_color=UI.YELLOW,
+            title_color=UI.YELLOW,
+        )
 
     if state.input_path is not None:
         print_status("info", f"Previously selected: {state.input_path.name} (press Enter to keep)")
 
-    print("  [B] Back to Step 2  |  [0] Cancel")
+    print(f"  {UI.CYAN}Tip:{UI.RESET} Enter a dataset number above or any custom .csv/.txt/.log path.")
+    print(f"  {UI.YELLOW}[B]{UI.RESET} Back to Step 2   |   {UI.RED}[0]{UI.RESET} Cancel")
 
     while True:
         raw = input(
@@ -2795,7 +3489,11 @@ def wizard_step_4_evidence_integrity(state: WizardState) -> int:
     STEP 4 OF 9: EVIDENCE INTEGRITY (SHA-256).
     Returns next step (5), previous step (3), or 0 to cancel.
     """
-    print_section("STEP 4 OF 9: EVIDENCE INTEGRITY")
+    print_section(
+        "STEP 4 OF 9: EVIDENCE INTEGRITY VERIFICATION",
+        subtitle="Cryptographic SHA-256 fingerprint prior to parsing",
+        step_progress=(4, 9),
+    )
     if state.input_path is None:
         return 3
 
@@ -2808,16 +3506,24 @@ def wizard_step_4_evidence_integrity(state: WizardState) -> int:
         return 3
 
     info = state.integrity
-    print(f"\n  File Name     : {info['file_name']}")
-    print(f"  Resolved Path : {info['file_path']}")
-    print(f"  File Size     : {info['file_size_human']} ({info['file_size_bytes']} bytes)")
-    print(f"  SHA-256       : {UI.GREEN}{UI.BOLD}{info['sha256']}{UI.RESET}")
-    print(f"\n  {UI.GREY}This hash is recorded in your report and re-verified after analysis{UI.RESET}")
-    print(f"  {UI.GREY}to prove original evidence remained unmodified.{UI.RESET}")
-    print("\n  [1] Continue (or press Enter)  |  [B] Back to Step 3  |  [0] Cancel")
+    print()
+    print_kv_panel(
+        "EVIDENCE FINGERPRINT (PRE-ANALYSIS)",
+        [
+            ("File Name", f"{UI.WHITE}{info['file_name']}{UI.RESET}"),
+            ("Resolved Path", info["file_path"]),
+            ("File Size", f"{info['file_size_human']} ({info['file_size_bytes']} bytes)"),
+            ("SHA-256 Digest", f"{UI.GREEN}{UI.BOLD}{info['sha256']}{UI.RESET}"),
+            ("Evidence Access", f"{UI.GREEN}STRICT READ-ONLY (Re-verified after analysis){UI.RESET}"),
+        ],
+        border_color=UI.GREEN,
+        title_color=UI.CYAN,
+        label_width=17,
+    )
+    print(f"\n  {UI.GREEN}[1]{UI.RESET} Continue (or press Enter)   |   {UI.YELLOW}[B]{UI.RESET} Back to Step 3   |   {UI.RED}[0]{UI.RESET} Cancel")
 
     while True:
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 4 > {UI.RESET}").strip()
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 4] > {UI.RESET}").strip()
         if choice in ("", "1"):
             return 5
         if choice.lower() == "b":
@@ -2832,14 +3538,22 @@ def wizard_step_5_analysis_settings(state: WizardState) -> int:
     STEP 5 OF 9: ANALYSIS SETTINGS (Isolation Forest contamination).
     Returns next step (6), previous step (4), or 0 to cancel.
     """
-    print_section("STEP 5 OF 9: ANALYSIS SETTINGS")
-    print_status(
-        "info",
-        "Isolation Forest 'contamination' estimates the proportion of unusual entries "
-        "(0.0 < value <= 0.5). Default 0.05 flags roughly the top 5% strongest outliers.",
+    print_section(
+        "STEP 5 OF 9: ML EVALUATION SETTINGS",
+        subtitle="Configure Scikit-learn Isolation Forest outlier sensitivity",
+        step_progress=(5, 9),
     )
-    print(f"\n  Current Contamination Setting: {UI.CYAN}{UI.BOLD}{state.contamination}{UI.RESET}")
-    print("  [Enter] Keep current value  |  [B] Back to Step 4  |  [0] Cancel")
+    print_kv_panel(
+        "ISOLATION FOREST PARAMETERS",
+        [
+            ("Current Setting", f"{UI.CYAN}{UI.BOLD}{state.contamination}{UI.RESET} (~{state.contamination * 100:.1f}% rarest rows)"),
+            ("Allowed Range", "0.0 < contamination <= 0.5  (Recommended default: 0.05)"),
+            ("Estimators", "100 trees (random_state=42, 6 engineered log features)"),
+        ],
+        border_color=UI.BLUE,
+        label_width=17,
+    )
+    print(f"\n  {UI.GREEN}[Enter]{UI.RESET} Keep {state.contamination}   |   {UI.YELLOW}[B]{UI.RESET} Back to Step 4   |   {UI.RED}[0]{UI.RESET} Cancel")
 
     while True:
         raw = input(
@@ -2870,23 +3584,29 @@ def wizard_step_6_case_configuration(state: WizardState) -> int:
     STEP 6 OF 9: CASE CONFIGURATION (Automatic or Custom Case Name).
     Returns next step (7), previous step (5), or 0 to cancel.
     """
-    print_section("STEP 6 OF 9: CASE CONFIGURATION")
+    print_section(
+        "STEP 6 OF 9: CASE CONFIGURATION",
+        subtitle="Creates an isolated timestamped case directory inside ./output/",
+        step_progress=(6, 9),
+    )
     if state.input_path is None:
         return 3
 
     auto_name = state.input_path.stem
-    print_status(
-        "info",
-        "Each analysis creates a unique, isolated case folder inside ./output/ "
-        "so previous investigations are never overwritten.",
+    auto_preview = f"./output/{sanitize_case_name(auto_name)}_YYYYMMDD_HHMMSS/"
+    print_panel(
+        "CASE NAMING OPTIONS",
+        [
+            f"  {UI.GREEN}{UI.BOLD}[1]{UI.RESET} Automatic Case Name  {UI.GREY}({auto_preview}){UI.RESET}",
+            f"  {UI.CYAN}{UI.BOLD}[2]{UI.RESET} Enter Custom Case Name",
+            "---",
+            f"  {UI.YELLOW}[B]{UI.RESET} Back to Step 5   |   {UI.RED}[0]{UI.RESET} Cancel",
+        ],
+        border_color=UI.BLUE,
     )
-    print("\n  CASE CONFIGURATION")
-    print(f"    [1] Automatic Case Name (uses dataset filename: {auto_name})")
-    print("    [2] Enter Custom Case Name")
-    print("    [B] Back to Step 5  |  [0] Cancel")
 
     while True:
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 6 > {UI.RESET}").strip()
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 6] > {UI.RESET}").strip()
         if choice in ("", "1"):
             state.case_mode = "auto"
             state.case_name = auto_name
@@ -2919,35 +3639,55 @@ def wizard_step_7_review_selections(state: WizardState) -> int:
     STEP 7 OF 9: REVIEW SELECTIONS.
     Returns next step (8), previous step (6), or 0 to cancel.
     """
-    print_section("STEP 7 OF 9: REVIEW SELECTIONS")
+    print_section(
+        "STEP 7 OF 9: PRE-EXECUTION REVIEW",
+        subtitle="Verify investigation parameters before launching the forensic pipeline",
+        step_progress=(7, 9),
+    )
     assert state.input_path is not None and state.integrity is not None
     resolved_case = state.case_name.strip() or state.input_path.stem
     folder_preview = f"./output/{sanitize_case_name(resolved_case)}_YYYYMMDD_HHMMSS/"
-    mode_label = "AI + ML Analysis (Gemini + Isolation Forest)" if state.analysis_mode == "ai_ml" else "Local ML Only (Isolation Forest)"
-    gemini_label = (
-        f"{state.gemini_status} ({state.key_source})"
+    mode_label = (
+        f"{UI.PURPLE}AI + ML Analysis (Gemini + Isolation Forest){UI.RESET}"
         if state.analysis_mode == "ai_ml"
-        else "Disabled (Local ML Only)"
+        else f"{UI.CYAN}Local ML Only (Isolation Forest){UI.RESET}"
+    )
+    gemini_label = (
+        f"{UI.PURPLE}{state.gemini_status}{UI.RESET} ({state.key_source})"
+        if state.analysis_mode == "ai_ml"
+        else f"{UI.GREY}Disabled (Local ML Only){UI.RESET}"
     )
 
-    print(f"  Case Name          : {UI.CYAN}{resolved_case}{UI.RESET}")
-    print(f"  Case Folder Format : {folder_preview}")
-    print(f"  Dataset            : {state.integrity['file_name']} ({state.input_path})")
-    print(f"  File Size          : {state.integrity['file_size_human']} ({state.integrity['file_size_bytes']} bytes)")
-    print(f"  Source Type        : {state.dataset_category}")
-    print(f"  Analysis Mode      : {UI.CYAN}{mode_label}{UI.RESET}")
-    print(f"  Gemini Status      : {gemini_label}")
-    print(f"  Contamination      : {state.contamination}")
-    print(f"  SHA-256 (Pre-Run)  : {UI.GREEN}{state.integrity['sha256']}{UI.RESET}")
+    print_kv_panel(
+        "INVESTIGATION SUMMARY",
+        [
+            ("Case Name", f"{UI.CYAN}{UI.BOLD}{resolved_case}{UI.RESET}"),
+            ("Case Folder Format", folder_preview),
+            ("Dataset", f"{state.integrity['file_name']} ({state.input_path})"),
+            ("File Size", f"{state.integrity['file_size_human']} ({state.integrity['file_size_bytes']} bytes)"),
+            ("Source Type", state.dataset_category),
+            ("Analysis Mode", mode_label),
+            ("Gemini Status", gemini_label),
+            ("Contamination", str(state.contamination)),
+            ("SHA-256 (Pre-Run)", f"{UI.GREEN}{state.integrity['sha256']}{UI.RESET}"),
+        ],
+        border_color=UI.BLUE,
+        label_width=20,
+    )
 
-    print(
-        "\n  [1] Confirm and Start Analysis\n"
-        "  [2] Go Back and Change Settings\n"
-        "  [0] Cancel"
+    print()
+    print_panel(
+        "CONFIRMATION",
+        [
+            f"  {UI.GREEN}{UI.BOLD}[1]{UI.RESET} Confirm and Start Analysis",
+            f"  {UI.YELLOW}{UI.BOLD}[2]{UI.RESET} Go Back and Change Settings",
+            f"  {UI.RED}{UI.BOLD}[0]{UI.RESET} Cancel",
+        ],
+        border_color=UI.CYAN,
     )
 
     while True:
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 7 > {UI.RESET}").strip()
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 7] > {UI.RESET}").strip()
         if choice == "1":
             return 8
         if choice == "2":
@@ -2962,7 +3702,11 @@ def wizard_step_8_execute(state: WizardState) -> int:
     STEP 8 OF 9: AUTOMATIC EXECUTION (in-process pipeline call, no subprocess).
     Returns next step (9) on success, or step (3) on dataset error.
     """
-    print_section("STEP 8 OF 9: AUTOMATIC EXECUTION")
+    print_section(
+        "STEP 8 OF 9: FORENSIC PIPELINE EXECUTION",
+        subtitle="Running read-only hashing, log parsing, Isolation Forest ML & reporting",
+        step_progress=(8, 9),
+    )
     assert state.input_path is not None
 
     skip_ai = state.analysis_mode != "ai_ml"
@@ -3001,20 +3745,35 @@ def wizard_step_9_results(state: WizardState) -> int:
     STEP 9 OF 9: RESULTS & POST-ANALYSIS ACTIONS.
     Returns step (2) to analyze another dataset, or 0 to exit.
     """
-    print_section("STEP 9 OF 9: RESULTS")
+    print_section(
+        "STEP 9 OF 9: RESULTS & POST-ANALYSIS ACTIONS",
+        subtitle="Review dashboard findings and generated case artifacts",
+        step_progress=(9, 9),
+    )
     if state.last_result and "summary_kwargs" in state.last_result:
         print_terminal_summary(**state.last_result["summary_kwargs"])
 
-    print(
-        "\n  [1] Analyze Another Dataset\n"
-        "  [2] Open Current Case Folder\n"
-        "  [3] View Previous Cases & Reports\n"
-        "  [H] Help and Beginner Guide\n"
-        "  [4] Exit"
-    )
+    def _print_post_actions() -> None:
+        print_two_column_panel(
+            "POST-ANALYSIS ACTIONS",
+            "NEXT INVESTIGATION",
+            [
+                f"{UI.GREEN}{UI.BOLD}[1]{UI.RESET} Analyze Another Dataset",
+                f"{UI.CYAN}{UI.BOLD}[2]{UI.RESET} Open Current Case Folder",
+                f"{UI.CYAN}{UI.BOLD}[3]{UI.RESET} View Previous Cases & Reports",
+            ],
+            "GUIDE & SESSION",
+            [
+                f"{UI.CYAN}{UI.BOLD}[H]{UI.RESET} Help & Beginner Guide",
+                f"{UI.RED}{UI.BOLD}[4]{UI.RESET} Exit",
+            ],
+            border_color=UI.BLUE,
+        )
+
+    _print_post_actions()
 
     while True:
-        choice = input(f"\n{UI.GREEN}{UI.BOLD}step 9 > {UI.RESET}").strip()
+        choice = input(f"\n{UI.GREEN}{UI.BOLD}k-forensic [step 9] > {UI.RESET}").strip()
         if choice == "1":
             return 2
         if choice == "2":
@@ -3024,33 +3783,15 @@ def wizard_step_9_results(state: WizardState) -> int:
                 else DEFAULT_OUTPUT_DIR
             )
             open_output_folder(target_dir)
-            print(
-                "\n  [1] Analyze Another Dataset\n"
-                "  [2] Open Current Case Folder\n"
-                "  [3] View Previous Cases & Reports\n"
-                "  [H] Help and Beginner Guide\n"
-                "  [4] Exit"
-            )
+            _print_post_actions()
             continue
         if choice == "3":
             browse_previous_cases(DEFAULT_OUTPUT_DIR)
-            print(
-                "\n  [1] Analyze Another Dataset\n"
-                "  [2] Open Current Case Folder\n"
-                "  [3] View Previous Cases & Reports\n"
-                "  [H] Help and Beginner Guide\n"
-                "  [4] Exit"
-            )
+            _print_post_actions()
             continue
         if choice.lower() in ("h", "?"):
             show_help_guide()
-            print(
-                "\n  [1] Analyze Another Dataset\n"
-                "  [2] Open Current Case Folder\n"
-                "  [3] View Previous Cases & Reports\n"
-                "  [H] Help and Beginner Guide\n"
-                "  [4] Exit"
-            )
+            _print_post_actions()
             continue
         if choice in ("4", "0"):
             return 0
@@ -3059,9 +3800,6 @@ def wizard_step_9_results(state: WizardState) -> int:
 
 def run_guided_wizard() -> int:
     """Run the 9-step guided interactive forensic analysis wizard."""
-    print(f"\n{UI.CYAN}{UI.BOLD}WELCOME TO {APP_NAME}{UI.RESET}")
-    print(f"{UI.WHITE}Guided Digital Forensic Analysis{UI.RESET}")
-
     state = WizardState()
     step = 1
 
@@ -3104,11 +3842,20 @@ def action_calculate_sha256(file_path_arg: str) -> int:
         validate_existing_file(target)
         info = get_file_integrity(target)
 
-        print_status("ok", "SHA-256 hash computed in read-only mode:")
-        print(f"  File Name : {info['file_name']}")
-        print(f"  Full Path : {info['file_path']}")
-        print(f"  File Size : {info['file_size_human']} ({info['file_size_bytes']} bytes)")
-        print(f"  SHA-256   : {UI.GREEN}{UI.BOLD}{info['sha256']}{UI.RESET}")
+        print_status("ok", "SHA-256 hash computed in strict read-only mode:")
+        print()
+        print_kv_panel(
+            "CRYPTOGRAPHIC FILE FINGERPRINT",
+            [
+                ("File Name", f"{UI.WHITE}{info['file_name']}{UI.RESET}"),
+                ("Full Path", info["file_path"]),
+                ("File Size", f"{info['file_size_human']} ({info['file_size_bytes']} bytes)"),
+                ("SHA-256", f"{UI.GREEN}{UI.BOLD}{info['sha256']}{UI.RESET}"),
+            ],
+            border_color=UI.GREEN,
+            title_color=UI.CYAN,
+            label_width=13,
+        )
         return 0
     except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
         print_status("err", str(exc))
